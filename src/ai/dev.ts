@@ -10,3 +10,4 @@ import './flows/summarize-conversation-flow';
 import './flows/parse-search-query-flow';
 import './flows/command-interpreter-flow';
 import './flows/generate-activity-summary-flow';
+import './flows/generate-focus-message-flow';
