@@ -1,7 +1,8 @@
+
 "use client";
 
 import { useState } from "react";
-import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2 } from "lucide-react";
+import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2, Copy, DatabaseZap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -150,6 +151,40 @@ export default function FirestorePage() {
     }
   };
 
+  const handleCopySummary = () => {
+    navigator.clipboard.writeText(summary);
+    toast({
+      title: "Copied!",
+      description: "Summary copied to clipboard.",
+    });
+  };
+
+  const handleSeedData = () => {
+    if (!notesCollectionRef) return;
+    const samples = [
+      {
+        title: "Q4 Strategy Meeting",
+        content: "Meeting held on 2023-11-15. Discussion points: Expanding into the European market, increasing marketing budget by 20%, and hiring 3 new developers. Action items: Jane to finalize budget by Friday, Mark to reach out to local partners.",
+        createdAt: serverTimestamp(),
+      },
+      {
+        title: "Healthy Habits",
+        content: "Drink 2 liters of water daily. Walk at least 10,000 steps. Meditate for 10 minutes before bed. Avoid screens 1 hour before sleeping.",
+        createdAt: serverTimestamp(),
+      },
+      {
+        title: "Project Alpha Launch",
+        content: "Release date set for Jan 15th. We need to complete the security audit, finalize the documentation, and run the final load tests. Critical path: Security audit completion.",
+        createdAt: serverTimestamp(),
+      }
+    ];
+    samples.forEach(sample => addDocumentNonBlocking(notesCollectionRef, sample));
+    toast({
+      title: "Sample Data Seeded",
+      description: "Sample notes have been added to your collection.",
+    });
+  };
+
 
   const formatDate = (timestamp: Note['createdAt']) => {
     if (!timestamp) return "Just now";
@@ -161,55 +196,61 @@ export default function FirestorePage() {
     <>
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold md:text-2xl">Firestore Data</h1>
-        <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
-          <SheetTrigger asChild>
-            <Button size="sm" className="gap-1" onClick={handleAddNoteClick}>
-              <PlusCircle className="h-3.5 w-3.5" />
-              <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">
-                Add Note
-              </span>
-            </Button>
-          </SheetTrigger>
-          <SheetContent>
-            <SheetHeader>
-              <SheetTitle>{editingNote ? "Edit Note" : "Add a New Note"}</SheetTitle>
-              <SheetDescription>
-                {editingNote ? "Update the details of your note." : "Create a new note to store in your Firestore database."}
-              </SheetDescription>
-            </SheetHeader>
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="title" className="text-right">
-                  Title
-                </Label>
-                <Input
-                  id="title"
-                  value={noteForm.title}
-                  onChange={(e) => setNoteForm({...noteForm, title: e.target.value})}
-                  className="col-span-3"
-                />
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" className="gap-1" onClick={handleSeedData}>
+            <DatabaseZap className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Seed Samples</span>
+          </Button>
+          <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
+            <SheetTrigger asChild>
+              <Button size="sm" className="gap-1" onClick={handleAddNoteClick}>
+                <PlusCircle className="h-3.5 w-3.5" />
+                <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">
+                  Add Note
+                </span>
+              </Button>
+            </SheetTrigger>
+            <SheetContent>
+              <SheetHeader>
+                <SheetTitle>{editingNote ? "Edit Note" : "Add a New Note"}</SheetTitle>
+                <SheetDescription>
+                  {editingNote ? "Update the details of your note." : "Create a new note to store in your Firestore database."}
+                </SheetDescription>
+              </SheetHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="title" className="text-right">
+                    Title
+                  </Label>
+                  <Input
+                    id="title"
+                    value={noteForm.title}
+                    onChange={(e) => setNoteForm({...noteForm, title: e.target.value})}
+                    className="col-span-3"
+                  />
+                </div>
+                <div className="grid grid-cols-4 items-start gap-4">
+                  <Label htmlFor="content" className="text-right pt-2">
+                    Content
+                  </Label>
+                  <Textarea
+                    id="content"
+                    value={noteForm.content}
+                    onChange={(e) => setNoteForm({...noteForm, content: e.target.value})}
+                    className="col-span-3"
+                    rows={5}
+                  />
+                </div>
               </div>
-              <div className="grid grid-cols-4 items-start gap-4">
-                <Label htmlFor="content" className="text-right pt-2">
-                  Content
-                </Label>
-                <Textarea
-                  id="content"
-                  value={noteForm.content}
-                  onChange={(e) => setNoteForm({...noteForm, content: e.target.value})}
-                  className="col-span-3"
-                  rows={5}
-                />
-              </div>
-            </div>
-            <SheetFooter>
-                <Button variant="outline" onClick={() => setIsSheetOpen(false)}>Cancel</Button>
-                <Button type="submit" onClick={handleSaveNote}>
-                  Save note
-                </Button>
-            </SheetFooter>
-          </SheetContent>
-        </Sheet>
+              <SheetFooter>
+                  <Button variant="outline" onClick={() => setIsSheetOpen(false)}>Cancel</Button>
+                  <Button type="submit" onClick={handleSaveNote}>
+                    Save note
+                  </Button>
+              </SheetFooter>
+            </SheetContent>
+          </Sheet>
+        </div>
       </div>
 
       <Card>
@@ -223,7 +264,7 @@ export default function FirestorePage() {
           {isLoading && <p>Loading notes...</p>}
           {!isLoading && (!notes || notes.length === 0) && (
             <div className="text-center text-muted-foreground py-8">
-                You haven&apos;t added any notes yet.
+                You haven&apos;t added any notes yet. Click &quot;Seed Samples&quot; to test.
             </div>
           )}
           {!isLoading && notes && notes.length > 0 && (
@@ -313,11 +354,15 @@ export default function FirestorePage() {
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <p className="text-sm leading-relaxed whitespace-pre-wrap italic">
+            <p className="text-sm leading-relaxed whitespace-pre-wrap italic bg-muted p-4 rounded-md">
               &quot;{summary}&quot;
             </p>
           </div>
-          <DialogFooter>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button variant="outline" onClick={handleCopySummary} className="gap-2">
+              <Copy className="h-4 w-4" />
+              Copy
+            </Button>
             <Button onClick={() => setIsSummaryDialogOpen(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
