@@ -1,8 +1,7 @@
-
 "use client";
 
 import { useState } from "react";
-import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2, Copy, DatabaseZap } from "lucide-react";
+import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2, Copy, DatabaseZap, ListTodo, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -56,10 +55,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useCollection, useFirestore, useUser, useMemoFirebase } from "@/firebase";
 import { collection, serverTimestamp, doc } from "firebase/firestore";
 import { addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { summarizeNote } from "@/ai/flows/summarize-note-flow";
+import { extractTasks, type ExtractTasksOutput } from "@/ai/flows/extract-tasks-flow";
 import { useToast } from "@/hooks/use-toast";
 
 type Note = {
@@ -80,6 +82,10 @@ export default function FirestorePage() {
     () => (user ? collection(firestore, "users", user.uid, "notes") : null),
     [user, firestore]
   );
+  const todosCollectionRef = useMemoFirebase(
+    () => (user ? collection(firestore, "users", user.uid, "todos") : null),
+    [user, firestore]
+  );
   const { data: notes, isLoading } = useCollection<Note>(notesCollectionRef);
   
   const [isSheetOpen, setIsSheetOpen] = useState(false);
@@ -90,6 +96,11 @@ export default function FirestorePage() {
   const [summary, setSummary] = useState("");
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summarizedNoteTitle, setSummarizedNoteTitle] = useState("");
+
+  const [isTasksDialogOpen, setIsTasksDialogOpen] = useState(false);
+  const [extractedTasksData, setExtractedTasksData] = useState<ExtractTasksOutput | null>(null);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [activeNoteTitle, setActiveNoteTitle] = useState("");
 
 
   const handleAddNoteClick = () => {
@@ -151,6 +162,43 @@ export default function FirestorePage() {
     }
   };
 
+  const handleExtractTasksAction = async (note: Note) => {
+    setIsExtracting(true);
+    setActiveNoteTitle(note.title);
+    try {
+      const result = await extractTasks({ title: note.title, content: note.content });
+      setExtractedTasksData(result);
+      setIsTasksDialogOpen(true);
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Extraction Failed",
+        description: error.message || "Failed to extract tasks.",
+      });
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleAddExtractedTodo = (task: any) => {
+    if (!todosCollectionRef) return;
+    
+    const taskContent = task.description 
+      ? `${task.title}: ${task.description}${task.dueSuggestion ? ` (Due: ${task.dueSuggestion})` : ''}`
+      : `${task.title}${task.dueSuggestion ? ` (Due: ${task.dueSuggestion})` : ''}`;
+
+    addDocumentNonBlocking(todosCollectionRef, {
+      task: taskContent,
+      completed: false,
+      createdAt: serverTimestamp(),
+    });
+
+    toast({
+      title: "Task Added",
+      description: `"${task.title}" has been added to your to-do list.`,
+    });
+  };
+
   const handleCopySummary = () => {
     navigator.clipboard.writeText(summary);
     toast({
@@ -191,6 +239,15 @@ export default function FirestorePage() {
     const date = new Date(timestamp.seconds * 1000);
     return date.toLocaleDateString();
   }
+
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'high': return 'bg-destructive text-destructive-foreground';
+      case 'medium': return 'bg-orange-500 text-white';
+      case 'low': return 'bg-blue-500 text-white';
+      default: return 'bg-muted';
+    }
+  };
 
   return (
     <>
@@ -257,7 +314,7 @@ export default function FirestorePage() {
         <CardHeader>
           <CardTitle>Notes Collection</CardTitle>
           <CardDescription>
-            A list of notes stored in your database. Use AI to summarize them.
+            A list of notes stored in your database. Use AI to summarize or extract tasks.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -292,8 +349,8 @@ export default function FirestorePage() {
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing}>
-                            {isSummarizing && summarizedNoteTitle === note.title ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing || isExtracting}>
+                            {(isSummarizing && summarizedNoteTitle === note.title) || (isExtracting && activeNoteTitle === note.title) ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
                             <span className="sr-only">Toggle menu</span>
                           </Button>
                         </DropdownMenuTrigger>
@@ -301,6 +358,10 @@ export default function FirestorePage() {
                           <DropdownMenuItem onClick={() => handleSummarizeNote(note)}>
                             <Sparkles className="mr-2 h-4 w-4 text-primary" />
                             Summarize AI
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleExtractTasksAction(note)}>
+                            <ListTodo className="mr-2 h-4 w-4 text-accent" />
+                            Extract Tasks AI
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleEditNoteClick(note)}>
                             <Edit className="mr-2 h-4 w-4" />
@@ -364,6 +425,57 @@ export default function FirestorePage() {
               Copy
             </Button>
             <Button onClick={() => setIsSummaryDialogOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isTasksDialogOpen} onOpenChange={setIsTasksDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ListTodo className="h-5 w-5 text-accent" />
+              Extracted Tasks: {activeNoteTitle}
+            </DialogTitle>
+            <DialogDescription>
+              Review actionable items extracted from your note. Click a task to add it to your To-dos.
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="max-h-[60vh] py-4">
+            <div className="space-y-4 pr-4">
+              {extractedTasksData?.tasks.map((task, idx) => (
+                <div key={idx} className="flex flex-col gap-2 p-4 rounded-lg border bg-muted/50 hover:bg-muted transition-colors relative group">
+                  <div className="flex items-start justify-between">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold">{task.title}</span>
+                        <Badge className={getPriorityColor(task.priority)}>
+                          {task.priority}
+                        </Badge>
+                      </div>
+                      {task.description && <p className="text-sm text-muted-foreground">{task.description}</p>}
+                      {task.dueSuggestion && (
+                         <div className="flex items-center gap-1 text-xs font-medium text-orange-600 mt-1">
+                            <Sparkles className="h-3 w-3" />
+                            Suggested Due: {task.dueSuggestion}
+                         </div>
+                      )}
+                    </div>
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      className="gap-2 group-hover:bg-primary group-hover:text-primary-foreground transition-all"
+                      onClick={() => handleAddExtractedTodo(task)}
+                    >
+                      <PlusCircle className="h-4 w-4" />
+                      Add to To-dos
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
+          <DialogFooter>
+            <Button onClick={() => setIsTasksDialogOpen(false)}>Done</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
