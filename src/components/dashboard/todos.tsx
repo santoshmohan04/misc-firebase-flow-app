@@ -3,8 +3,8 @@
 
 import React, { useState, useMemo } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
-import { collection, serverTimestamp, doc, setDoc, increment } from 'firebase/firestore';
-import { addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, serverTimestamp, doc, increment } from 'firebase/firestore';
+import { addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -95,13 +95,13 @@ export function Todos() {
       });
   }, [rawTodos]);
 
-  const updateMetricsOnTaskCompletion = async (isCompleting: boolean) => {
+  const updateMetricsOnTaskCompletion = (isCompleting: boolean) => {
     if (!metricsDocRef) return;
     
     const today = format(new Date(), 'yyyy-MM-dd');
     
-    // We use setDoc with merge to ensure the document exists
-    await setDoc(metricsDocRef, {
+    // Use setDocumentNonBlocking with merge: true to ensure document existence
+    setDocumentNonBlocking(metricsDocRef, {
       score: increment(isCompleting ? 10 : -10),
       totalTasksCompleted: increment(isCompleting ? 1 : 0),
       lastActivityDate: today,

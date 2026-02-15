@@ -56,7 +56,7 @@ import { Todos } from "@/components/dashboard/todos";
 import { useUser, useFirestore, useDoc, useMemoFirebase } from "@/firebase";
 import { doc } from "firebase/firestore";
 import { format } from "date-fns";
-import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
+import { setDocumentNonBlocking, updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -254,7 +254,7 @@ function WeatherCard() {
   const handlePinCity = () => {
     if (!userDocRef || !currentCoords || !locationName) return;
     
-    updateDocumentNonBlocking(userDocRef, {
+    setDocumentNonBlocking(userDocRef, {
       preferences: {
         pinnedLocation: {
           name: locationName,
@@ -262,7 +262,7 @@ function WeatherCard() {
           lon: currentCoords.lon
         }
       }
-    });
+    }, { merge: true });
 
     toast({
       title: "City Pinned",
@@ -272,9 +272,12 @@ function WeatherCard() {
 
   const handleUnpinCity = () => {
     if (!userDocRef) return;
-    updateDocumentNonBlocking(userDocRef, {
-      'preferences.pinnedLocation': null
-    });
+    setDocumentNonBlocking(userDocRef, {
+      preferences: {
+        pinnedLocation: null
+      }
+    }, { merge: true });
+    
     toast({
       title: "Pin Removed",
       description: "Defaulting back to local detection.",
