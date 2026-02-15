@@ -38,6 +38,20 @@
           "type": "string",
           "description": "Timestamp of the user's last sign-in.",
           "format": "date-time"
+        },
+        "preferences": {
+          "type": "object",
+          "description": "User-specific application preferences.",
+          "properties": {
+            "pinnedLocation": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "lat": { "type": "number" },
+                "lon": { "type": "number" }
+              }
+            }
+          }
         }
       },
       "required": [

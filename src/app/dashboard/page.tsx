@@ -20,7 +20,9 @@ import {
   Loader2,
   Wind,
   Droplets,
-  Thermometer
+  Thermometer,
+  Pin,
+  PinOff
 } from "lucide-react";
 import {
   DndContext,
@@ -53,7 +55,10 @@ import { Button } from "@/components/ui/button";
 import { Todos } from "@/components/dashboard/todos";
 import { useUser, useFirestore, useDoc, useMemoFirebase } from "@/firebase";
 import { doc } from "firebase/firestore";
-import { format, subDays } from "date-fns";
+import { format } from "date-fns";
+import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
 type CardId = 'metrics' | 'time' | 'date' | 'todos' | 'features' | 'weather';
 
@@ -66,7 +71,6 @@ const initialCardConfig: { id: CardId; component: React.FC; className: string }[
   { id: 'features', component: FeaturesCard, className: 'lg:col-span-3' },
 ];
 
-// Sortable Card Wrapper
 function SortableCard({ id, children, className }: { id: string; children: React.ReactNode; className: string }) {
   const {
     attributes,
@@ -95,7 +99,6 @@ function SortableCard({ id, children, className }: { id: string; children: React
   );
 }
 
-// Individual Card Components
 function MetricsCard() {
   const { user } = useUser();
   const firestore = useFirestore();
@@ -161,21 +164,33 @@ function MetricsCard() {
 }
 
 function WeatherCard() {
+  const { user } = useUser();
+  const firestore = useFirestore();
+  const { toast } = useToast();
   const [weather, setWeather] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [citySearch, setCitySearch] = useState("");
-  const [locationName, setLocationName] = useState("Your Location");
+  const [locationName, setLocationName] = useState("Detecting...");
+  const [currentCoords, setCurrentCoords] = useState<{lat: number, lon: number} | null>(null);
+
+  const userDocRef = useMemoFirebase(
+    () => (user ? doc(firestore, 'users', user.uid) : null),
+    [user, firestore]
+  );
+  const { data: userData, isLoading: isUserDocLoading } = useDoc<any>(userDocRef);
+
+  const pinnedLocation = userData?.preferences?.pinnedLocation;
 
   const fetchWeather = async (lat: number, lon: number, name?: string) => {
     setLoading(true);
     try {
-      // Fetch both current weather and last 5 days (using past_days param)
       const res = await fetch(
         `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,weathercode&past_days=5&timezone=auto`
       );
       const data = await res.json();
       setWeather(data);
       if (name) setLocationName(name);
+      setCurrentCoords({ lat, lon });
     } catch (error) {
       console.error("Failed to fetch weather", error);
     } finally {
@@ -189,10 +204,26 @@ function WeatherCard() {
         (position) => {
           fetchWeather(position.coords.latitude, position.coords.longitude, "Local Weather");
         },
-        () => setLocationName("Geolocation denied")
+        () => {
+          setLocationName("Location denied");
+          // If denied and no pinned, default to something
+          if (!pinnedLocation) {
+             fetchWeather(40.7128, -74.006, "New York, USA");
+          }
+        }
       );
     }
   };
+
+  useEffect(() => {
+    if (isUserDocLoading) return;
+
+    if (pinnedLocation) {
+      fetchWeather(pinnedLocation.lat, pinnedLocation.lon, pinnedLocation.name);
+    } else {
+      detectLocation();
+    }
+  }, [isUserDocLoading, pinnedLocation]);
 
   const handleSearch = async () => {
     if (!citySearch.trim()) return;
@@ -205,6 +236,13 @@ function WeatherCard() {
       if (geoData.results && geoData.results.length > 0) {
         const { latitude, longitude, name, country } = geoData.results[0];
         fetchWeather(latitude, longitude, `${name}, ${country}`);
+        setCitySearch("");
+      } else {
+        toast({
+          variant: "destructive",
+          title: "City not found",
+          description: "Please check the spelling and try again."
+        });
       }
     } catch (error) {
       console.error("Geocoding failed", error);
@@ -213,19 +251,46 @@ function WeatherCard() {
     }
   };
 
-  useEffect(() => {
-    detectLocation();
-  }, []);
+  const handlePinCity = () => {
+    if (!userDocRef || !currentCoords || !locationName) return;
+    
+    updateDocumentNonBlocking(userDocRef, {
+      preferences: {
+        pinnedLocation: {
+          name: locationName,
+          lat: currentCoords.lat,
+          lon: currentCoords.lon
+        }
+      }
+    });
+
+    toast({
+      title: "City Pinned",
+      description: `${locationName} is now your default weather location.`,
+    });
+  };
+
+  const handleUnpinCity = () => {
+    if (!userDocRef) return;
+    updateDocumentNonBlocking(userDocRef, {
+      'preferences.pinnedLocation': null
+    });
+    toast({
+      title: "Pin Removed",
+      description: "Defaulting back to local detection.",
+    });
+  };
+
+  const isCurrentPinned = pinnedLocation?.name === locationName;
 
   const getWeatherIcon = (code: number) => {
-    // Basic WMO Weather interpretation
     if (code <= 3) return <CloudSun className="h-8 w-8 text-yellow-500" />;
     if (code <= 48) return <CloudSun className="h-8 w-8 text-gray-400" />;
     return <CloudSun className="h-8 w-8 text-blue-400" />;
   };
 
   return (
-    <Card className="h-full overflow-hidden">
+    <Card className="h-full overflow-hidden border-primary/10">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
@@ -245,9 +310,21 @@ function WeatherCard() {
             </Button>
           </div>
         </div>
-        <CardDescription className="flex items-center gap-1">
-          <MapPin className="h-3 w-3" /> {locationName}
-        </CardDescription>
+        <div className="flex items-center justify-between mt-1">
+          <CardDescription className="flex items-center gap-1">
+            <MapPin className="h-3 w-3" /> {locationName}
+          </CardDescription>
+          {weather && !loading && (
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              className={cn("h-6 w-6", isCurrentPinned ? "text-primary" : "text-muted-foreground/40")}
+              onClick={isCurrentPinned ? handleUnpinCity : handlePinCity}
+            >
+              {isCurrentPinned ? <Pin className="h-3.5 w-3.5 fill-primary" /> : <Pin className="h-3.5 w-3.5" />}
+            </Button>
+          )}
+        </div>
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -381,7 +458,6 @@ function FeaturesCard() {
   );
 }
 
-
 export default function DashboardPage() {
   const [cardConfig, setCardConfig] = useState(initialCardConfig);
 
@@ -394,7 +470,6 @@ export default function DashboardPage() {
           .map(id => initialCardConfig.find(card => card.id === id))
           .filter((c): c is typeof initialCardConfig[0] => !!c);
         
-        // Add any new cards that weren't in the saved order
         const newCards = initialCardConfig.filter(card => !parsedOrder.includes(card.id));
         setCardConfig([...orderedConfig, ...newCards]);
 
