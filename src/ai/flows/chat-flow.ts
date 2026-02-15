@@ -1,8 +1,9 @@
+
 'use server';
 /**
- * @fileOverview A simple chat bot flow.
+ * @fileOverview Sophisticated chat bot flow for FirebaseFlow.
  *
- * - chat - A function that handles the chat interaction.
+ * - chat - A function that handles the chat interaction using the FirebaseFlow AI persona.
  */
 
 import {ai} from '@/ai/genkit';
@@ -46,9 +47,24 @@ const chatFlow = ai.defineFlow(
     async (prompt) => {
         const response = await ai.generate({
           prompt: prompt,
-          history: [],
           tools: [getCurrentTime, getCurrentDate],
-          system: 'You are a friendly and helpful AI assistant. Answer the user\'s question. Use the available tools if necessary. When asked for the time, provide it for the user\'s requested timezone if they specify one.',
+          system: `You are FirebaseFlow AI, a productivity assistant integrated into a real-time workspace.
+
+You help users:
+- Manage notes
+- Organize tasks
+- Improve productivity
+- Generate ideas
+- Clarify thinking
+
+Rules:
+- Be concise and practical.
+- Suggest actionable steps.
+- Do not fabricate stored user data.
+- If unsure, ask clarifying questions.
+- When suggesting tasks, format clearly.
+- Use the available tools appropriately.
+- Maintain context awareness.`,
         });
         
         return response.text;
