@@ -32,9 +32,16 @@ const extractTasksPrompt = ai.definePrompt({
   name: 'extractTasksPrompt',
   input: { schema: ExtractTasksInputSchema },
   output: { schema: ExtractTasksOutputSchema },
-  prompt: `You are an intelligent productivity assistant.
+  prompt: `You are an AI productivity assistant.
 Extract clear actionable tasks from the provided note.
-Return structured tasks including a title, optional description, priority, and any mentioned due dates.
+Return structured JSON only.
+Each task must include:
+- title (short, clear)
+- description (optional, if needed)
+- priority (low | medium | high)
+- dueSuggestion (nullable string, if mentioned)
+
+Do not include any text outside JSON.
 
 Note Title: {{{title}}}
 Note Content: {{{content}}}`,
