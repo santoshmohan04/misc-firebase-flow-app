@@ -1,7 +1,8 @@
+
 "use client";
 
 import { useState } from "react";
-import { MessageSquare, MoreHorizontal, Edit, Trash, PlusCircle, Sparkles, Loader2, Brain, Copy } from "lucide-react";
+import { MessageSquare, MoreHorizontal, Edit, Trash, PlusCircle, Sparkles, Loader2, Brain, Copy, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -43,8 +44,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Badge } from "@/components/ui/badge";
 import { useCollection, useFirestore, useUser, useMemoFirebase } from "@/firebase";
-import { collection, deleteDoc, doc, serverTimestamp, addDoc, getDocs, query, orderBy } from "firebase/firestore";
+import { collection, deleteDoc, doc, serverTimestamp, addDoc, getDocs, query, orderBy, updateDoc } from "firebase/firestore";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { summarizeConversation } from "@/ai/flows/summarize-conversation-flow";
@@ -58,6 +60,7 @@ type Conversation = {
     nanoseconds: number;
   } | null;
   userId: string;
+  contextSummary?: string;
 };
 
 export default function ChatHistoryPage() {
@@ -114,8 +117,17 @@ export default function ChatHistoryPage() {
       }
 
       const result = await summarizeConversation({ conversationMessages: messagesText });
+      
+      // Persist the summary to Firestore
+      const convoDocRef = doc(firestore, 'users', user.uid, 'conversations', convo.id);
+      await updateDoc(convoDocRef, { contextSummary: result.summary });
+
       setSummary(result.summary);
       setIsSummaryDialogOpen(true);
+      toast({
+        title: "Summary Saved",
+        description: "Contextual memory has been persisted to Firestore.",
+      });
     } catch (error: any) {
       toast({
         variant: "destructive",
@@ -124,6 +136,14 @@ export default function ChatHistoryPage() {
       });
     } finally {
       setIsSummarizing(false);
+    }
+  };
+
+  const handleViewSummary = (convo: Conversation) => {
+    if (convo.contextSummary) {
+      setSummary(convo.contextSummary);
+      setActiveConvoTitle(convo.title);
+      setIsSummaryDialogOpen(true);
     }
   };
 
@@ -177,6 +197,9 @@ export default function ChatHistoryPage() {
                 <TableRow>
                   <TableHead>Title</TableHead>
                   <TableHead className="hidden md:table-cell">
+                    Status
+                  </TableHead>
+                  <TableHead className="hidden md:table-cell">
                     Created At
                   </TableHead>
                   <TableHead>
@@ -187,7 +210,26 @@ export default function ChatHistoryPage() {
               <TableBody>
                 {conversations.map((convo) => (
                   <TableRow key={convo.id}>
-                    <TableCell className="font-medium">{convo.title}</TableCell>
+                    <TableCell className="font-medium">
+                      <div className="flex flex-col">
+                        <span>{convo.title}</span>
+                        {convo.contextSummary && (
+                          <span className="text-xs text-muted-foreground line-clamp-1 max-w-[300px] mt-1 italic">
+                            {convo.contextSummary}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {convo.contextSummary ? (
+                        <Badge variant="secondary" className="gap-1">
+                          <History className="h-3 w-3" />
+                          Summarized
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">New</Badge>
+                      )}
+                    </TableCell>
                     <TableCell className="hidden md:table-cell">
                       {formatDate(convo.createdAt)}
                     </TableCell>
@@ -202,8 +244,14 @@ export default function ChatHistoryPage() {
                         <DropdownMenuContent align="end">
                            <DropdownMenuItem onClick={() => handleSummarizeConversation(convo)}>
                             <Sparkles className="mr-2 h-4 w-4 text-primary" />
-                            Summarize AI
+                            {convo.contextSummary ? "Refresh Summary" : "Summarize AI"}
                           </DropdownMenuItem>
+                          {convo.contextSummary && (
+                            <DropdownMenuItem onClick={() => handleViewSummary(convo)}>
+                              <Brain className="mr-2 h-4 w-4 text-accent" />
+                              View Memory
+                            </DropdownMenuItem>
+                          )}
                            <DropdownMenuItem asChild>
                             <Link href={`/dashboard/realtime?conversationId=${convo.id}`} className="flex items-center w-full">
                                 <Edit className="mr-2 h-4 w-4" />
@@ -236,7 +284,7 @@ export default function ChatHistoryPage() {
                             </AlertDialogContent>
                           </AlertDialog>
                         </DropdownMenuContent>
-                      </DropdownMenu>
+                       </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -254,7 +302,7 @@ export default function ChatHistoryPage() {
               Contextual Memory: {activeConvoTitle}
             </DialogTitle>
             <DialogDescription>
-              AI-generated summary focusing on intent, decisions, and unresolved items.
+              AI-generated summary focusing on intent, decisions, and unresolved items. Persisted in conversation record.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">

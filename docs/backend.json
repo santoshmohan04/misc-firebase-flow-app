@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "User": {
@@ -100,6 +101,10 @@
              "userId": {
                 "type": "string",
                 "description": "The ID of the user who owns the conversation."
+            },
+            "contextSummary": {
+                "type": "string",
+                "description": "An AI-generated summary of the conversation."
             }
         },
         "required": ["title", "createdAt", "userId"]
