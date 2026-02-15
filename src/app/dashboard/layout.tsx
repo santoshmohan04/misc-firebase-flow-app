@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -14,6 +13,7 @@ import {
   MessageSquare,
   User,
   Binary,
+  Search,
 } from "lucide-react";
 import { useEffect } from "react";
 
@@ -76,6 +76,7 @@ export default function DashboardLayout({
     { href: "/dashboard", icon: Home, label: "Dashboard" },
     { href: "/dashboard/firestore", icon: Database, label: "Firestore" },
     { href: "/dashboard/realtime", icon: MessageSquare, label: "AI Chat" },
+    { href: "/dashboard/search", icon: Search, label: "AI Search" },
     { href: "/dashboard/app-data", icon: Binary, label: "App Data" },
   ];
 
