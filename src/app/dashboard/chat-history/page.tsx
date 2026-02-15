@@ -1,8 +1,7 @@
-
 "use client";
 
 import { useState } from "react";
-import { MessageSquare, MoreHorizontal, Edit, Trash, PlusCircle } from "lucide-react";
+import { MessageSquare, MoreHorizontal, Edit, Trash, PlusCircle, Sparkles, Loader2, Brain, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -31,16 +30,25 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCollection, useFirestore, useUser, useMemoFirebase } from "@/firebase";
-import { collection, deleteDoc, doc, serverTimestamp, addDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, serverTimestamp, addDoc, getDocs, query, orderBy } from "firebase/firestore";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-
+import { summarizeConversation } from "@/ai/flows/summarize-conversation-flow";
+import { useToast } from "@/hooks/use-toast";
 
 type Conversation = {
   id: string;
@@ -54,6 +62,7 @@ type Conversation = {
 
 export default function ChatHistoryPage() {
   const { user } = useUser();
+  const { toast } = useToast();
   const router = useRouter();
   const firestore = useFirestore();
   const conversationsCollectionRef = useMemoFirebase(
@@ -62,10 +71,13 @@ export default function ChatHistoryPage() {
   );
   const { data: conversations, isLoading } = useCollection<Conversation>(conversationsCollectionRef);
 
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [summary, setSummary] = useState("");
+  const [isSummaryDialogOpen, setIsSummaryDialogOpen] = useState(false);
+  const [activeConvoTitle, setActiveConvoTitle] = useState("");
+
   const handleDeleteConversation = async (conversationId: string) => {
     if (!conversationsCollectionRef) return;
-    // Note: This only deletes the conversation document. For a production app,
-    // a cloud function would be needed to delete the subcollection of messages.
     await deleteDoc(doc(conversationsCollectionRef, conversationId));
   };
   
@@ -80,6 +92,48 @@ export default function ChatHistoryPage() {
     const docRef = await addDoc(conversationsCollectionRef, newConversation);
     router.push(`/dashboard/realtime?conversationId=${docRef.id}`);
   }
+
+  const handleSummarizeConversation = async (convo: Conversation) => {
+    if (!user) return;
+    setIsSummarizing(true);
+    setActiveConvoTitle(convo.title);
+    try {
+      const messagesRef = collection(firestore, 'users', user.uid, 'conversations', convo.id, 'messages');
+      const q = query(messagesRef, orderBy('timestamp', 'asc'));
+      const snapshot = await getDocs(q);
+      
+      const messagesText = snapshot.docs
+        .map(doc => {
+          const data = doc.data();
+          return `${data.role}: ${data.content}`;
+        })
+        .join('\n');
+
+      if (!messagesText) {
+        throw new Error("This conversation has no messages to summarize.");
+      }
+
+      const result = await summarizeConversation({ conversationMessages: messagesText });
+      setSummary(result.summary);
+      setIsSummaryDialogOpen(true);
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Summarization Failed",
+        description: error.message || "Failed to generate AI summary.",
+      });
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
+  const handleCopySummary = () => {
+    navigator.clipboard.writeText(summary);
+    toast({
+      title: "Copied!",
+      description: "Contextual memory copied to clipboard.",
+    });
+  };
 
   const formatDate = (timestamp: Conversation['createdAt']) => {
     if (!timestamp) return "Just now";
@@ -103,7 +157,7 @@ export default function ChatHistoryPage() {
         <CardHeader>
           <CardTitle>Saved Conversations</CardTitle>
           <CardDescription>
-            A list of all your past chat sessions.
+            A list of all your past chat sessions. Use AI to extract contextual memories.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -140,12 +194,16 @@ export default function ChatHistoryPage() {
                     <TableCell>
                        <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost">
-                            <MoreHorizontal className="h-4 w-4" />
+                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing && activeConvoTitle === convo.title}>
+                            {isSummarizing && activeConvoTitle === convo.title ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
                             <span className="sr-only">Toggle menu</span>
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                           <DropdownMenuItem onClick={() => handleSummarizeConversation(convo)}>
+                            <Sparkles className="mr-2 h-4 w-4 text-primary" />
+                            Summarize AI
+                          </DropdownMenuItem>
                            <DropdownMenuItem asChild>
                             <Link href={`/dashboard/realtime?conversationId=${convo.id}`} className="flex items-center w-full">
                                 <Edit className="mr-2 h-4 w-4" />
@@ -187,6 +245,34 @@ export default function ChatHistoryPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={isSummaryDialogOpen} onOpenChange={setIsSummaryDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Brain className="h-5 w-5 text-primary" />
+              Contextual Memory: {activeConvoTitle}
+            </DialogTitle>
+            <DialogDescription>
+              AI-generated summary focusing on intent, decisions, and unresolved items.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="rounded-md border bg-muted p-4">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                {summary}
+              </p>
+            </div>
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button variant="outline" onClick={handleCopySummary} className="gap-2">
+              <Copy className="h-4 w-4" />
+              Copy Memory
+            </Button>
+            <Button onClick={() => setIsSummaryDialogOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
