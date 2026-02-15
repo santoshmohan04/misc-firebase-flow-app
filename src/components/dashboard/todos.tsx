@@ -1,6 +1,7 @@
+
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, serverTimestamp, doc } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
@@ -8,7 +9,22 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { PlusCircle, Trash, MoreHorizontal, Info, CheckSquare, Sparkles, Loader2, Calendar as CalendarIcon } from 'lucide-react';
+import { Progress } from '@/components/ui/progress';
+import { 
+  PlusCircle, 
+  Trash, 
+  MoreHorizontal, 
+  Info, 
+  CheckSquare, 
+  Sparkles, 
+  Loader2, 
+  Calendar as CalendarIcon, 
+  Pin, 
+  PinOff,
+  ChevronDown,
+  ChevronUp,
+  ListTree
+} from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,11 +41,21 @@ import { analyzeTaskUrgency } from '@/ai/flows/analyze-task-urgency-flow';
 import { suggestDueDate } from '@/ai/flows/suggest-due-date-flow';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
+
+type Subtask = {
+  id: string;
+  label: string;
+  completed: boolean;
+};
 
 type Todo = {
   id: string;
   task: string;
   completed: boolean;
+  isPinned?: boolean;
+  isDeleted?: boolean;
+  subtasks?: Subtask[];
   createdAt: {
     seconds: number;
     nanoseconds: number;
@@ -44,13 +70,27 @@ export function Todos() {
   const [isAdding, setIsAdding] = useState(false);
   const [analyzingTodoId, setAnalyzingTodoId] = useState<string | null>(null);
   const [suggestingDateId, setSuggestingDateId] = useState<string | null>(null);
+  const [expandedTodoIds, setExpandedTodoIds] = useState<Set<string>>(new Set());
+  const [newSubtaskLabel, setNewSubtaskLabel] = useState<Record<string, string>>({});
 
   const todosCollectionRef = useMemoFirebase(
     () => (user ? collection(firestore, 'users', user.uid, 'todos') : null),
     [user, firestore]
   );
   
-  const { data: todos, isLoading } = useCollection<Todo>(todosCollectionRef);
+  const { data: rawTodos, isLoading } = useCollection<Todo>(todosCollectionRef);
+
+  const todos = useMemo(() => {
+    if (!rawTodos) return [];
+    return rawTodos
+      .filter(t => !t.isDeleted)
+      .sort((a, b) => {
+        if (a.isPinned && !b.isPinned) return -1;
+        if (!a.isPinned && b.isPinned) return 1;
+        if (a.completed !== b.completed) return a.completed ? 1 : -1;
+        return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+      });
+  }, [rawTodos]);
 
   const handleAddTodo = () => {
     if (!todosCollectionRef || !newTask.trim()) return;
@@ -58,6 +98,9 @@ export function Todos() {
     const newTodo = {
       task: newTask.trim(),
       completed: false,
+      isPinned: false,
+      isDeleted: false,
+      subtasks: [],
       createdAt: serverTimestamp(),
     };
     addDocumentNonBlocking(todosCollectionRef, newTodo);
@@ -71,98 +114,81 @@ export function Todos() {
     updateDocumentNonBlocking(todoDocRef, { completed: !todo.completed });
   };
 
-  const handleDeleteTodo = (todoId: string) => {
+  const handleTogglePin = (todo: Todo) => {
     if (!todosCollectionRef) return;
-    const todoDocRef = doc(todosCollectionRef, todoId);
-    deleteDocumentNonBlocking(todoDocRef);
+    const todoDocRef = doc(todosCollectionRef, todo.id);
+    updateDocumentNonBlocking(todoDocRef, { isPinned: !todo.isPinned });
   };
 
-  const handleClearCompleted = () => {
-    if (!todos || !todosCollectionRef) return;
-    const completedTodos = todos.filter(todo => todo.completed);
-    completedTodos.forEach(todo => {
-        const todoDocRef = doc(todosCollectionRef, todo.id);
-        deleteDocumentNonBlocking(todoDocRef);
+  const handleSoftDelete = (todo: Todo) => {
+    if (!todosCollectionRef) return;
+    const todoDocRef = doc(todosCollectionRef, todo.id);
+    updateDocumentNonBlocking(todoDocRef, { 
+      isDeleted: true,
+      deletedAt: serverTimestamp() 
+    });
+    toast({
+      title: "Moved to Trash",
+      description: `"${todo.task}" has been moved to the trash.`,
     });
   };
 
-  const handleAnalyzeUrgency = async (todo: Todo) => {
-    setAnalyzingTodoId(todo.id);
-    try {
-      const result = await analyzeTaskUrgency({
-        todoTitle: todo.task,
-        todoDescription: "",
-      });
-
-      toast({
-        title: `AI Urgency: ${result.priority.toUpperCase()}`,
-        description: result.reason,
-      });
-    } catch (error: any) {
-      toast({
-        variant: "destructive",
-        title: "Analysis Failed",
-        description: "Could not determine task urgency at this time.",
-      });
-    } finally {
-      setAnalyzingTodoId(null);
-    }
+  const handleToggleSubtask = (todo: Todo, subtaskIndex: number) => {
+    if (!todosCollectionRef || !todo.subtasks) return;
+    const updatedSubtasks = [...todo.subtasks];
+    updatedSubtasks[subtaskIndex].completed = !updatedSubtasks[subtaskIndex].completed;
+    
+    const todoDocRef = doc(todosCollectionRef, todo.id);
+    updateDocumentNonBlocking(todoDocRef, { subtasks: updatedSubtasks });
   };
 
-  const handleSuggestDueDate = async (todo: Todo) => {
-    setSuggestingDateId(todo.id);
-    try {
-      const result = await suggestDueDate({
-        todoTitle: todo.task,
-        todoDescription: "",
-        currentDate: new Date().toISOString(),
-      });
+  const handleAddSubtask = (todo: Todo) => {
+    const label = newSubtaskLabel[todo.id];
+    if (!todosCollectionRef || !label?.trim()) return;
 
-      const formattedDate = format(new Date(result.dueSuggestion), 'PPPP');
+    const newSubtask: Subtask = {
+      id: crypto.randomUUID(),
+      label: label.trim(),
+      completed: false
+    };
 
-      toast({
-        title: `Suggested Due Date: ${formattedDate}`,
-        description: result.reason,
-      });
-    } catch (error: any) {
-      toast({
-        variant: "destructive",
-        title: "Suggestion Failed",
-        description: "Could not suggest a due date at this time.",
-      });
-    } finally {
-      setSuggestingDateId(null);
-    }
+    const updatedSubtasks = [...(todo.subtasks || []), newSubtask];
+    const todoDocRef = doc(todosCollectionRef, todo.id);
+    updateDocumentNonBlocking(todoDocRef, { subtasks: updatedSubtasks });
+    setNewSubtaskLabel(prev => ({ ...prev, [todo.id]: '' }));
+  };
+
+  const toggleExpand = (id: string) => {
+    setExpandedTodoIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const calculateProgress = (todo: Todo) => {
+    if (!todo.subtasks || todo.subtasks.length === 0) return todo.completed ? 100 : 0;
+    const completed = todo.subtasks.filter(s => s.completed).length;
+    return Math.round((completed / todo.subtasks.length) * 100);
   };
 
   return (
     <Card className="col-span-1 lg:col-span-4">
       <CardHeader className="flex flex-row items-center justify-between">
         <div className="flex items-center gap-2">
-            <CardTitle>To-dos</CardTitle>
+            <CardTitle>My Focus Tasks</CardTitle>
              <TooltipProvider>
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <Info className="h-4 w-4 text-muted-foreground cursor-pointer" />
                     </TooltipTrigger>
                     <TooltipContent>
-                        <p>Your to-do items are stored in Firestore.</p>
+                        <p>Tasks with pinning, subtasks, and progress tracking.</p>
                     </TooltipContent>
                 </Tooltip>
             </TooltipProvider>
         </div>
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon">
-                    <MoreHorizontal className="h-4 w-4" />
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={handleClearCompleted} disabled={!todos?.some(t => t.completed)}>
-                    Clear completed
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
       </CardHeader>
       <CardContent>
         <div className="mb-4">
@@ -181,96 +207,131 @@ export function Todos() {
             ) : (
                 <Button variant="ghost" onClick={() => setIsAdding(true)} className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground">
                     <PlusCircle className="h-4 w-4" />
-                    Add to-do
+                    Add task
                 </Button>
             )}
         </div>
 
-        {isLoading && <p className="text-muted-foreground text-center">Loading to-dos...</p>}
+        {isLoading && <p className="text-muted-foreground text-center py-4">Loading tasks...</p>}
 
-        {!isLoading && (!todos || todos.length === 0) && (
-            <div className="text-center text-muted-foreground py-8">
-                <CheckSquare className="mx-auto h-12 w-12" />
-                <p className="mt-4">You have nothing to-do. Try adding something above.</p>
+        {!isLoading && todos.length === 0 && (
+            <div className="text-center text-muted-foreground py-12">
+                <CheckSquare className="mx-auto h-12 w-12 opacity-20" />
+                <p className="mt-4">Your workspace is clear.</p>
             </div>
         )}
 
-        {!isLoading && todos && todos.length > 0 && (
-            <div className="space-y-2">
-                {todos.sort((a, b) => (a.completed ? 1 : -1)).map(todo => (
-                    <div key={todo.id} className="flex items-center gap-3 rounded-md p-2 hover:bg-muted group">
-                        <Checkbox 
-                            id={`todo-${todo.id}`}
-                            checked={todo.completed}
-                            onCheckedChange={() => handleToggleTodo(todo)}
-                        />
-                        <label 
-                            htmlFor={`todo-${todo.id}`}
-                            className={`flex-1 text-sm cursor-pointer ${todo.completed ? 'text-muted-foreground line-through' : ''}`}
-                        >
-                            {todo.task}
-                        </label>
-                        <div className="flex items-center gap-1">
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7 text-primary opacity-0 group-hover:opacity-100"
-                                  onClick={() => handleAnalyzeUrgency(todo)}
-                                  disabled={analyzingTodoId === todo.id}
-                                >
-                                  {analyzingTodoId === todo.id ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <Sparkles className="h-4 w-4" />
-                                  )}
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p>Analyze urgency</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
+        {!isLoading && todos.length > 0 && (
+            <div className="space-y-3">
+                {todos.map(todo => {
+                    const isExpanded = expandedTodoIds.has(todo.id);
+                    const progress = calculateProgress(todo);
+                    const hasSubtasks = todo.subtasks && todo.subtasks.length > 0;
 
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7 text-accent opacity-0 group-hover:opacity-100"
-                                  onClick={() => handleSuggestDueDate(todo)}
-                                  disabled={suggestingDateId === todo.id}
-                                >
-                                  {suggestingDateId === todo.id ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <CalendarIcon className="h-4 w-4" />
-                                  )}
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p>Suggest due date</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
+                    return (
+                        <div key={todo.id} className={cn(
+                          "group flex flex-col gap-2 rounded-lg border p-3 transition-all hover:border-primary/50",
+                          todo.isPinned && "bg-primary/5 border-primary/30"
+                        )}>
+                            <div className="flex items-center gap-3">
+                                <Checkbox 
+                                    id={`todo-${todo.id}`}
+                                    checked={todo.completed}
+                                    onCheckedChange={() => handleToggleTodo(todo)}
+                                />
+                                <div className="flex-1 flex flex-col">
+                                    <label 
+                                        htmlFor={`todo-${todo.id}`}
+                                        className={cn(
+                                          "text-sm font-medium cursor-pointer",
+                                          todo.completed && 'text-muted-foreground line-through'
+                                        )}
+                                    >
+                                        {todo.task}
+                                    </label>
+                                    {hasSubtasks && (
+                                      <div className="flex items-center gap-2 mt-1">
+                                        <Progress value={progress} className="h-1.5 w-24" />
+                                        <span className="text-[10px] text-muted-foreground font-mono">
+                                          {todo.subtasks!.filter(s => s.completed).length}/{todo.subtasks!.length}
+                                        </span>
+                                      </div>
+                                    )}
+                                </div>
+                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className={cn("h-7 w-7", todo.isPinned ? "text-primary" : "text-muted-foreground")}
+                                      onClick={() => handleTogglePin(todo)}
+                                    >
+                                      {todo.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 text-muted-foreground"
+                                      onClick={() => toggleExpand(todo.id)}
+                                    >
+                                      {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                                    </Button>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7">
+                                          <MoreHorizontal className="h-4 w-4" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end">
+                                        <DropdownMenuItem onClick={() => handleSoftDelete(todo)} className="text-destructive">
+                                          <Trash className="mr-2 h-4 w-4" />
+                                          Move to Trash
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </div>
+                            </div>
 
-                          <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-muted-foreground opacity-0 group-hover:opacity-100"
-                              onClick={() => handleDeleteTodo(todo.id)}
-                          >
-                              <Trash className="h-4 w-4" />
-                          </Button>
+                            {isExpanded && (
+                              <div className="pl-9 pr-2 py-2 space-y-3 border-l ml-2 border-primary/20">
+                                {todo.subtasks?.map((sub, idx) => (
+                                  <div key={sub.id} className="flex items-center gap-2 group/sub">
+                                    <Checkbox 
+                                      id={`sub-${sub.id}`} 
+                                      checked={sub.completed}
+                                      onCheckedChange={() => handleToggleSubtask(todo, idx)}
+                                      className="h-3.5 w-3.5"
+                                    />
+                                    <label 
+                                      htmlFor={`sub-${sub.id}`}
+                                      className={cn(
+                                        "text-xs cursor-pointer",
+                                        sub.completed && "text-muted-foreground line-through"
+                                      )}
+                                    >
+                                      {sub.label}
+                                    </label>
+                                  </div>
+                                ))}
+                                <div className="flex items-center gap-2 pt-1">
+                                  <Input 
+                                    size={1}
+                                    placeholder="Add subtask..."
+                                    className="h-7 text-xs"
+                                    value={newSubtaskLabel[todo.id] || ''}
+                                    onChange={(e) => setNewSubtaskLabel(prev => ({ ...prev, [todo.id]: e.target.value }))}
+                                    onKeyDown={(e) => e.key === 'Enter' && handleAddSubtask(todo)}
+                                  />
+                                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleAddSubtask(todo)}>
+                                    <PlusCircle className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
         )}
-
       </CardContent>
     </Card>
   );

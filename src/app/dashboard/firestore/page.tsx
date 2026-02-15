@@ -1,7 +1,22 @@
+
 "use client";
 
-import { useState } from "react";
-import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2, Copy, DatabaseZap, ListTodo, FileText, CheckSquare } from "lucide-react";
+import { useState, useMemo } from "react";
+import { 
+  PlusCircle, 
+  MoreHorizontal, 
+  Edit, 
+  Trash, 
+  Sparkles, 
+  Loader2, 
+  Copy, 
+  DatabaseZap, 
+  ListTodo, 
+  FileText, 
+  CheckSquare,
+  Pin,
+  PinOff
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -65,11 +80,14 @@ import { extractTasks, type ExtractTasksOutput } from "@/ai/flows/extract-tasks-
 import { rewriteNote } from "@/ai/flows/rewrite-note-flow";
 import { noteToChecklist, type NoteToChecklistOutput } from "@/ai/flows/note-to-checklist-flow";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
 type Note = {
   id: string;
   title: string;
   content: string;
+  isPinned?: boolean;
+  isDeleted?: boolean;
   createdAt: {
     seconds: number;
     nanoseconds: number;
@@ -80,6 +98,7 @@ export default function FirestorePage() {
   const { user } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
+  
   const notesCollectionRef = useMemoFirebase(
     () => (user ? collection(firestore, "users", user.uid, "notes") : null),
     [user, firestore]
@@ -88,8 +107,20 @@ export default function FirestorePage() {
     () => (user ? collection(firestore, "users", user.uid, "todos") : null),
     [user, firestore]
   );
-  const { data: notes, isLoading } = useCollection<Note>(notesCollectionRef);
   
+  const { data: rawNotes, isLoading } = useCollection<Note>(notesCollectionRef);
+  
+  const notes = useMemo(() => {
+    if (!rawNotes) return [];
+    return rawNotes
+      .filter(n => !n.isDeleted)
+      .sort((a, b) => {
+        if (a.isPinned && !b.isPinned) return -1;
+        if (!a.isPinned && b.isPinned) return 1;
+        return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+      });
+  }, [rawNotes]);
+
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [noteForm, setNoteForm] = useState({ title: "", content: "" });
@@ -114,7 +145,6 @@ export default function FirestorePage() {
   const [isConvertingChecklist, setIsConvertingChecklist] = useState(false);
   const [checklistNoteTitle, setChecklistNoteTitle] = useState("");
 
-
   const handleAddNoteClick = () => {
     setEditingNote(null);
     setNoteForm({ title: "", content: "" });
@@ -127,10 +157,23 @@ export default function FirestorePage() {
     setIsSheetOpen(true);
   };
 
-  const handleDeleteNote = (noteId: string) => {
+  const handleSoftDeleteNote = (note: Note) => {
     if (!notesCollectionRef) return;
-    const noteDocRef = doc(notesCollectionRef, noteId);
-    deleteDocumentNonBlocking(noteDocRef);
+    const noteDocRef = doc(notesCollectionRef, note.id);
+    updateDocumentNonBlocking(noteDocRef, { 
+      isDeleted: true,
+      deletedAt: serverTimestamp() 
+    });
+    toast({
+      title: "Moved to Trash",
+      description: `"${note.title}" has been moved to the trash.`,
+    });
+  };
+
+  const handleTogglePinNote = (note: Note) => {
+    if (!notesCollectionRef) return;
+    const noteDocRef = doc(notesCollectionRef, note.id);
+    updateDocumentNonBlocking(noteDocRef, { isPinned: !note.isPinned });
   };
 
   const handleSaveNote = () => {
@@ -146,6 +189,8 @@ export default function FirestorePage() {
       const newNote = {
         title: noteForm.title,
         content: noteForm.content,
+        isPinned: false,
+        isDeleted: false,
         createdAt: serverTimestamp(),
       };
       addDocumentNonBlocking(notesCollectionRef, newNote);
@@ -233,27 +278,13 @@ export default function FirestorePage() {
     addDocumentNonBlocking(todosCollectionRef, {
       task: label,
       completed: false,
+      isDeleted: false,
+      isPinned: false,
       createdAt: serverTimestamp(),
     });
     toast({
       title: "Task Added",
       description: `"${label}" has been added to your to-do list.`,
-    });
-  };
-
-  const handleAddAllToChecklist = () => {
-    if (!todosCollectionRef || !checklistData) return;
-    checklistData.items.forEach(item => {
-      addDocumentNonBlocking(todosCollectionRef, {
-        task: item.label,
-        completed: false,
-        createdAt: serverTimestamp(),
-      });
-    });
-    setIsChecklistDialogOpen(false);
-    toast({
-      title: "All Tasks Added",
-      description: `All items from "${checklistData.title}" have been added to your to-do list.`,
     });
   };
 
@@ -267,6 +298,8 @@ export default function FirestorePage() {
     addDocumentNonBlocking(todosCollectionRef, {
       task: taskContent,
       completed: false,
+      isDeleted: false,
+      isPinned: false,
       createdAt: serverTimestamp(),
     });
 
@@ -290,16 +323,15 @@ export default function FirestorePage() {
       {
         title: "Q4 Strategy Meeting",
         content: "Meeting held on 2023-11-15. Discussion points: Expanding into the European market, increasing marketing budget by 20%, and hiring 3 new developers. Action items: Jane to finalize budget by Friday, Mark to reach out to local partners.",
+        isPinned: false,
+        isDeleted: false,
         createdAt: serverTimestamp(),
       },
       {
         title: "Healthy Habits",
         content: "Drink 2 liters of water daily. Walk at least 10,000 steps. Meditate for 10 minutes before bed. Avoid screens 1 hour before sleeping.",
-        createdAt: serverTimestamp(),
-      },
-      {
-        title: "Project Alpha Launch",
-        content: "Release date set for Jan 15th. We need to complete the security audit, finalize the documentation, and run the final load tests. Critical path: Security audit completion.",
+        isPinned: true,
+        isDeleted: false,
         createdAt: serverTimestamp(),
       }
     ];
@@ -309,7 +341,6 @@ export default function FirestorePage() {
       description: "Sample notes have been added to your collection.",
     });
   };
-
 
   const formatDate = (timestamp: Note['createdAt']) => {
     if (!timestamp) return "Just now";
@@ -329,7 +360,7 @@ export default function FirestorePage() {
   return (
     <>
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold md:text-2xl">Firestore Data</h1>
+        <h1 className="text-lg font-semibold md:text-2xl">Note Intelligence</h1>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="gap-1" onClick={handleSeedData}>
             <DatabaseZap className="h-3.5 w-3.5" />
@@ -389,99 +420,72 @@ export default function FirestorePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Notes Collection</CardTitle>
+          <CardTitle>Notes Library</CardTitle>
           <CardDescription>
-            A list of notes stored in your database. Use AI to summarize, extract tasks, or rewrite professionally.
+            Manage your knowledge base. Pinned notes appear first.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {isLoading && <p>Loading notes...</p>}
-          {!isLoading && (!notes || notes.length === 0) && (
-            <div className="text-center text-muted-foreground py-8">
-                You haven&apos;t added any notes yet. Click &quot;Seed Samples&quot; to test.
+          {!isLoading && notes.length === 0 && (
+            <div className="text-center text-muted-foreground py-12 border-2 border-dashed rounded-lg">
+                <FileText className="mx-auto h-12 w-12 opacity-10" />
+                <p className="mt-4">No active notes found.</p>
             </div>
           )}
-          {!isLoading && notes && notes.length > 0 && (
+          {!isLoading && notes.length > 0 && (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-[50px]"></TableHead>
                   <TableHead>Title</TableHead>
-                  <TableHead>Content</TableHead>
-                  <TableHead className="hidden md:table-cell">
-                    Created At
-                  </TableHead>
-                  <TableHead>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
+                  <TableHead>Content Preview</TableHead>
+                  <TableHead className="hidden md:table-cell">Date</TableHead>
+                  <TableHead className="w-[80px]"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {notes.map((note) => (
-                  <TableRow key={note.id}>
-                    <TableCell className="font-medium">{note.title}</TableCell>
-                    <TableCell className="max-w-[200px] truncate">{note.content}</TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      {formatDate(note.createdAt)}
+                  <TableRow key={note.id} className={cn(note.isPinned && "bg-primary/5 hover:bg-primary/10")}>
+                    <TableCell>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className={cn("h-8 w-8", note.isPinned ? "text-primary" : "text-muted-foreground/30")}
+                        onClick={() => handleTogglePinNote(note)}
+                      >
+                        {note.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                      </Button>
                     </TableCell>
+                    <TableCell className="font-semibold">
+                      {note.title}
+                      {note.isPinned && <Badge variant="secondary" className="ml-2 text-[10px]">Pinned</Badge>}
+                    </TableCell>
+                    <TableCell className="max-w-[300px] truncate text-muted-foreground">{note.content}</TableCell>
+                    <TableCell className="hidden md:table-cell text-xs">{formatDate(note.createdAt)}</TableCell>
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing || isExtracting || isRewriting || isConvertingChecklist}>
-                            {(isSummarizing && summarizedNoteTitle === note.title) || 
-                             (isExtracting && activeNoteTitle === note.title) || 
-                             (isRewriting && rewritingNoteTitle === note.title) ||
-                             (isConvertingChecklist && checklistNoteTitle === note.title) ? 
-                             <Loader2 className="h-4 w-4 animate-spin" /> : 
-                             <MoreHorizontal className="h-4 w-4" />}
-                            <span className="sr-only">Toggle menu</span>
+                          <Button size="icon" variant="ghost" className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => handleSummarizeNote(note)}>
-                            <Sparkles className="mr-2 h-4 w-4 text-primary" />
-                            Summarize AI
+                            <Sparkles className="mr-2 h-4 w-4 text-primary" /> Summarize AI
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleExtractTasksAction(note)}>
-                            <ListTodo className="mr-2 h-4 w-4 text-accent" />
-                            Extract Tasks AI
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleConvertToChecklistAction(note)}>
-                            <CheckSquare className="mr-2 h-4 w-4 text-primary" />
-                            Convert to Checklist AI
+                            <ListTodo className="mr-2 h-4 w-4 text-accent" /> Extract Tasks AI
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleRewriteNoteAction(note)}>
-                            <FileText className="mr-2 h-4 w-4 text-primary" />
-                            Rewrite Professional AI
+                            <FileText className="mr-2 h-4 w-4 text-primary" /> Professional Rewrite
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleEditNoteClick(note)}>
-                            <Edit className="mr-2 h-4 w-4" />
-                            Edit
+                            <Edit className="mr-2 h-4 w-4" /> Edit
                           </DropdownMenuItem>
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive">
-                                <Trash className="mr-2 h-4 w-4" />
-                                Delete
-                              </DropdownMenuItem>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  This action cannot be undone. This will permanently delete your note.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction
-                                  className="bg-destructive hover:bg-destructive/90"
-                                  onClick={() => handleDeleteNote(note.id)}
-                                >
-                                  Delete
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
+                          <DropdownMenuItem onClick={() => handleSoftDeleteNote(note)} className="text-destructive">
+                            <Trash className="mr-2 h-4 w-4" /> Move to Trash
+                          </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -497,23 +501,15 @@ export default function FirestorePage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-primary" />
-              Note Summary: {summarizedNoteTitle}
+              <Sparkles className="h-5 w-5 text-primary" /> Note Summary
             </DialogTitle>
-            <DialogDescription>
-              AI-generated summary of your note content.
-            </DialogDescription>
+            <DialogDescription>AI-generated overview.</DialogDescription>
           </DialogHeader>
-          <div className="py-4">
-            <p className="text-sm leading-relaxed whitespace-pre-wrap italic bg-muted p-4 rounded-md">
-              &quot;{summary}&quot;
-            </p>
+          <div className="py-4 italic bg-muted p-4 rounded-md text-sm leading-relaxed">
+            {summary}
           </div>
-          <DialogFooter className="flex-col sm:flex-row gap-2">
-            <Button variant="outline" onClick={() => handleCopyText(summary)} className="gap-2">
-              <Copy className="h-4 w-4" />
-              Copy
-            </Button>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => handleCopyText(summary)}>Copy</Button>
             <Button onClick={() => setIsSummaryDialogOpen(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
@@ -522,117 +518,24 @@ export default function FirestorePage() {
       <Dialog open={isTasksDialogOpen} onOpenChange={setIsTasksDialogOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ListTodo className="h-5 w-5 text-accent" />
-              Extracted Tasks: {activeNoteTitle}
-            </DialogTitle>
-            <DialogDescription>
-              Review actionable items extracted from your note. Click a task to add it to your To-dos.
-            </DialogDescription>
+            <DialogTitle>Actionable Tasks Found</DialogTitle>
           </DialogHeader>
-          <ScrollArea className="max-h-[60vh] py-4">
-            <div className="space-y-4 pr-4">
+          <ScrollArea className="max-h-[60vh] py-4 pr-4">
+            <div className="space-y-4">
               {extractedTasksData?.tasks.map((task, idx) => (
-                <div key={idx} className="flex flex-col gap-2 p-4 rounded-lg border bg-muted/50 hover:bg-muted transition-colors relative group">
-                  <div className="flex items-start justify-between">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold">{task.title}</span>
-                        <Badge className={getPriorityColor(task.priority)}>
-                          {task.priority}
-                        </Badge>
-                      </div>
-                      {task.description && <p className="text-sm text-muted-foreground">{task.description}</p>}
-                      {task.dueSuggestion && (
-                         <div className="flex items-center gap-1 text-xs font-medium text-orange-600 mt-1">
-                            <Sparkles className="h-3 w-3" />
-                            Suggested Due: {task.dueSuggestion}
-                         </div>
-                      )}
+                <div key={idx} className="p-4 rounded-lg border bg-muted/50 flex items-start justify-between">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm">{task.title}</span>
+                      <Badge className={getPriorityColor(task.priority)}>{task.priority}</Badge>
                     </div>
-                    <Button 
-                      size="sm" 
-                      variant="outline" 
-                      className="gap-2 group-hover:bg-primary group-hover:text-primary-foreground transition-all"
-                      onClick={() => handleAddExtractedTodo(task)}
-                    >
-                      <PlusCircle className="h-4 w-4" />
-                      Add to To-dos
-                    </Button>
+                    {task.description && <p className="text-xs text-muted-foreground">{task.description}</p>}
                   </div>
+                  <Button size="sm" onClick={() => handleAddExtractedTodo(task)}>Add</Button>
                 </div>
               ))}
             </div>
           </ScrollArea>
-          <DialogFooter>
-            <Button onClick={() => setIsTasksDialogOpen(false)}>Done</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isRewriteDialogOpen} onOpenChange={setIsRewriteDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5 text-primary" />
-              Professional Rewrite: {rewritingNoteTitle}
-            </DialogTitle>
-            <DialogDescription>
-              AI has improved the clarity and tone of your note.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-             <ScrollArea className="max-h-[50vh] rounded-md border bg-muted p-4">
-                <div className="text-sm leading-relaxed whitespace-pre-wrap">
-                  {rewrittenText}
-                </div>
-             </ScrollArea>
-          </div>
-          <DialogFooter className="flex-col sm:flex-row gap-2">
-            <Button variant="outline" onClick={() => handleCopyText(rewrittenText)} className="gap-2">
-              <Copy className="h-4 w-4" />
-              Copy Rewritten Text
-            </Button>
-            <Button onClick={() => setIsRewriteDialogOpen(false)}>Close</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isChecklistDialogOpen} onOpenChange={setIsChecklistDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckSquare className="h-5 w-5 text-primary" />
-              AI Checklist: {checklistData?.title || checklistNoteTitle}
-            </DialogTitle>
-            <DialogDescription>
-              The AI has converted your note into a structured checklist.
-            </DialogDescription>
-          </DialogHeader>
-          <ScrollArea className="max-h-[50vh] py-4">
-            <div className="space-y-2 pr-4">
-              {checklistData?.items.map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between p-3 rounded-md border bg-muted/30 group hover:bg-muted/50 transition-colors">
-                  <span className="text-sm font-medium">{item.label}</span>
-                  <Button 
-                    size="sm" 
-                    variant="ghost" 
-                    className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => handleAddChecklistItemToTodos(item.label)}
-                  >
-                    <PlusCircle className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
-          <DialogFooter className="flex-col sm:flex-row gap-2">
-            <Button variant="outline" className="gap-2" onClick={handleAddAllToChecklist}>
-              <CheckSquare className="h-4 w-4" />
-              Add All to To-dos
-            </Button>
-            <Button onClick={() => setIsChecklistDialogOpen(false)}>Close</Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

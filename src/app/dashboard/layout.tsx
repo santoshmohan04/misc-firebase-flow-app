@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -14,6 +15,7 @@ import {
   User,
   Binary,
   Search,
+  Trash2,
 } from "lucide-react";
 import { useEffect } from "react";
 
@@ -78,6 +80,7 @@ export default function DashboardLayout({
     { href: "/dashboard/realtime", icon: MessageSquare, label: "AI Chat" },
     { href: "/dashboard/search", icon: Search, label: "AI Search" },
     { href: "/dashboard/app-data", icon: Binary, label: "App Data" },
+    { href: "/dashboard/trash", icon: Trash2, label: "Trash Bin" },
   ];
 
   const NavLinks = ({
@@ -162,7 +165,6 @@ export default function DashboardLayout({
             </SheetContent>
           </Sheet>
           <div className="w-full flex-1">
-            {/* Can add a search bar here if needed */}
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
