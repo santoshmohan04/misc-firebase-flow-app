@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState } from 'react';
@@ -9,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { PlusCircle, Trash, MoreHorizontal, Info, CheckSquare } from 'lucide-react';
+import { PlusCircle, Trash, MoreHorizontal, Info, CheckSquare, Sparkles, Loader2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +21,8 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { analyzeTaskUrgency } from '@/ai/flows/analyze-task-urgency-flow';
+import { useToast } from '@/hooks/use-toast';
 
 type Todo = {
   id: string;
@@ -36,8 +37,10 @@ type Todo = {
 export function Todos() {
   const { user } = useUser();
   const firestore = useFirestore();
+  const { toast } = useToast();
   const [newTask, setNewTask] = useState('');
   const [isAdding, setIsAdding] = useState(false);
+  const [analyzingTodoId, setAnalyzingTodoId] = useState<string | null>(null);
 
   const todosCollectionRef = useMemoFirebase(
     () => (user ? collection(firestore, 'users', user.uid, 'todos') : null),
@@ -78,6 +81,29 @@ export function Todos() {
         const todoDocRef = doc(todosCollectionRef, todo.id);
         deleteDocumentNonBlocking(todoDocRef);
     });
+  };
+
+  const handleAnalyzeUrgency = async (todo: Todo) => {
+    setAnalyzingTodoId(todo.id);
+    try {
+      const result = await analyzeTaskUrgency({
+        todoTitle: todo.task,
+        todoDescription: "", // To-do entity currently only has a task string
+      });
+
+      toast({
+        title: `AI Urgency: ${result.priority.toUpperCase()}`,
+        description: result.reason,
+      });
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Analysis Failed",
+        description: "Could not determine task urgency at this time.",
+      });
+    } finally {
+      setAnalyzingTodoId(null);
+    }
   };
 
   return (
@@ -155,14 +181,38 @@ export function Todos() {
                         >
                             {todo.task}
                         </label>
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-muted-foreground opacity-0 group-hover:opacity-100"
-                            onClick={() => handleDeleteTodo(todo.id)}
-                        >
-                            <Trash className="h-4 w-4" />
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 text-primary opacity-0 group-hover:opacity-100"
+                                  onClick={() => handleAnalyzeUrgency(todo)}
+                                  disabled={analyzingTodoId === todo.id}
+                                >
+                                  {analyzingTodoId === todo.id ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Sparkles className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                <p>Analyze urgency with AI</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                          <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-muted-foreground opacity-0 group-hover:opacity-100"
+                              onClick={() => handleDeleteTodo(todo.id)}
+                          >
+                              <Trash className="h-4 w-4" />
+                          </Button>
+                        </div>
                     </div>
                 ))}
             </div>

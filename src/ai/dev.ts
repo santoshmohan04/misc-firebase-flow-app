@@ -4,3 +4,4 @@ import './flows/summarize-note-flow';
 import './flows/extract-tasks-flow';
 import './flows/rewrite-note-flow';
 import './flows/note-to-checklist-flow';
+import './flows/analyze-task-urgency-flow';
