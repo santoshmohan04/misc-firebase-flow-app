@@ -1,10 +1,6 @@
 'use server';
 /**
- * @fileOverview A flow for interpreting natural language commands into structured actions.
- *
- * - interpretCommand - A function that handles the command interpretation process.
- * - CommandInterpreterInput - The input type for the interpretation function.
- * - CommandInterpreterOutput - The return type for the interpretation function.
+ * @fileOverview Optimized flow for interpreting natural language commands.
  */
 
 import { ai } from '@/ai/genkit';
@@ -17,7 +13,7 @@ export type CommandInterpreterInput = z.infer<typeof CommandInterpreterInputSche
 
 const CommandInterpreterOutputSchema = z.object({
   action: z.enum(['create_note', 'create_todo', 'open_ai', 'search', 'change_theme']).describe('The identified action to perform.'),
-  title: z.string().nullable().describe('The title for the entity if applicable (e.g., note title, task name).'),
+  title: z.string().nullable().describe('The title for the entity if applicable.'),
   content: z.string().nullable().describe('The body content for the entity if applicable.'),
 });
 export type CommandInterpreterOutput = z.infer<typeof CommandInterpreterOutputSchema>;
@@ -26,18 +22,11 @@ const commandInterpreterPrompt = ai.definePrompt({
   name: 'commandInterpreterPrompt',
   input: { schema: CommandInterpreterInputSchema },
   output: { schema: CommandInterpreterOutputSchema },
-  prompt: `You are a command interpreter for a productivity app.
-Convert the user instruction into structured command JSON.
-
-User input:
-{{{commandInput}}}
-
-Return JSON in this format:
-{
-  "action": "create_note | create_todo | open_ai | search | change_theme",
-  "title": "string | null",
-  "content": "string | null"
-}`,
+  config: {
+    maxOutputTokens: 300,
+  },
+  system: 'You are a command interpreter for a productivity app. Convert user instructions into structured actions.',
+  prompt: `Interpret this user command: {{{commandInput}}}`,
 });
 
 const commandInterpreterFlow = ai.defineFlow(

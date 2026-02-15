@@ -1,18 +1,14 @@
 'use server';
 /**
- * @fileOverview A flow for generating concise, human-readable activity summaries.
- *
- * - generateActivitySummary - A function that handles the summary generation process.
- * - ActivitySummaryInput - The input type for the summary function.
- * - ActivitySummaryOutput - The return type for the summary function.
+ * @fileOverview Optimized flow for activity summaries.
  */
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 
 const ActivitySummaryInputSchema = z.object({
-  eventType: z.string().describe('The type of event that occurred (e.g., "create_note", "update_todo").'),
-  eventMetadata: z.string().describe('Additional JSON or text metadata about the event.'),
+  eventType: z.string().describe('The type of event.'),
+  eventMetadata: z.string().describe('Metadata about the event.'),
 });
 export type ActivitySummaryInput = z.infer<typeof ActivitySummaryInputSchema>;
 
@@ -25,13 +21,13 @@ const activitySummaryPrompt = ai.definePrompt({
   name: 'activitySummaryPrompt',
   input: { schema: ActivitySummaryInputSchema },
   output: { schema: ActivitySummaryOutputSchema },
-  prompt: `Generate a short human-readable activity summary based on this event:
-
+  config: {
+    maxOutputTokens: 50,
+  },
+  system: 'Generate direct and professional activity summaries under 20 words based on system event data.',
+  prompt: `Summarize this event:
 Event Type: {{{eventType}}}
-Metadata: {{{eventMetadata}}}
-
-Keep it under 20 words.
-Be direct and professional.`,
+Metadata: {{{eventMetadata}}}`,
 });
 
 const generateActivitySummaryFlow = ai.defineFlow(

@@ -1,10 +1,6 @@
 'use server';
 /**
- * @fileOverview A flow for analyzing the urgency and priority of a to-do task.
- *
- * - analyzeTaskUrgency - A function that handles the urgency analysis process.
- * - AnalyzeTaskInput - The input type for the analysis function.
- * - AnalyzeTaskOutput - The return type for the analysis function.
+ * @fileOverview Optimized flow for analyzing task urgency.
  */
 
 import { ai } from '@/ai/genkit';
@@ -26,19 +22,13 @@ const analyzeTaskUrgencyPrompt = ai.definePrompt({
   name: 'analyzeTaskUrgencyPrompt',
   input: { schema: AnalyzeTaskInputSchema },
   output: { schema: AnalyzeTaskOutputSchema },
-  prompt: `You are an intelligent productivity assistant.
-Analyze the following task and determine its urgency.
-
-Task:
-{{{todoTitle}}}
-Description:
-{{{todoDescription}}}
-
-Return JSON:
-{
-  "priority": "low | medium | high",
-  "reason": "short explanation"
-}`,
+  config: {
+    maxOutputTokens: 200,
+  },
+  system: 'You are an intelligent productivity assistant specialized in task prioritization. Analyze task urgency based on titles and descriptions.',
+  prompt: `Analyze the following task and determine its urgency:
+Task: {{{todoTitle}}}
+Description: {{{todoDescription}}}`,
 });
 
 const analyzeTaskUrgencyFlow = ai.defineFlow(

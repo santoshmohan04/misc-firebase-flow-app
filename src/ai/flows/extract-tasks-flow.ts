@@ -1,10 +1,6 @@
 'use server';
 /**
- * @fileOverview A flow for extracting actionable tasks from user notes.
- *
- * - extractTasks - A function that handles the task extraction process.
- * - ExtractTasksInput - The input type for the extraction function.
- * - ExtractTasksOutput - The return type for the extraction function.
+ * @fileOverview Optimized flow for extracting actionable tasks.
  */
 
 import { ai } from '@/ai/genkit';
@@ -32,17 +28,11 @@ const extractTasksPrompt = ai.definePrompt({
   name: 'extractTasksPrompt',
   input: { schema: ExtractTasksInputSchema },
   output: { schema: ExtractTasksOutputSchema },
-  prompt: `You are an AI productivity assistant.
-Extract clear actionable tasks from the provided note.
-Return structured JSON only.
-Each task must include:
-- title (short, clear)
-- description (optional, if needed)
-- priority (low | medium | high)
-- dueSuggestion (nullable string, if mentioned)
-
-Do not include any text outside JSON.
-
+  config: {
+    maxOutputTokens: 1000,
+  },
+  system: 'You are an AI productivity assistant. Extract clear actionable tasks from the provided note content.',
+  prompt: `Extract actionable tasks from this note:
 Note Title: {{{title}}}
 Note Content: {{{content}}}`,
 });

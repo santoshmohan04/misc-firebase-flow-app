@@ -1,10 +1,6 @@
 'use server';
 /**
- * @fileOverview A flow for summarizing user notes.
- *
- * - summarizeNote - A function that handles the summarization process.
- * - SummarizeNoteInput - The input type for the summarization function.
- * - SummarizeNoteOutput - The return type for the summarization function.
+ * @fileOverview Optimized flow for summarizing notes.
  */
 
 import { ai } from '@/ai/genkit';
@@ -25,11 +21,11 @@ const summarizeNotePrompt = ai.definePrompt({
   name: 'summarizeNotePrompt',
   input: { schema: SummarizeNoteInputSchema },
   output: { schema: SummarizeNoteOutputSchema },
-  prompt: `You are an intelligent productivity assistant.
-Summarize the provided note clearly and concisely.
-Preserve important facts, dates, and action items.
-Do not invent information.
-
+  config: {
+    maxOutputTokens: 400,
+  },
+  system: 'You are an intelligent productivity assistant. Summarize notes clearly while preserving important facts, dates, and action items.',
+  prompt: `Summarize this note:
 Note Title: {{{title}}}
 Note Content: {{{content}}}`,
 });

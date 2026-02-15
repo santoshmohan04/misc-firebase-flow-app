@@ -1,13 +1,12 @@
-
 'use server';
 /**
- * @fileOverview Sophisticated chat bot flow for FirebaseFlow.
+ * @fileOverview Optimized chat bot flow for FirebaseFlow.
  *
  * - chat - A function that handles the chat interaction using the FirebaseFlow AI persona.
  */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+import { ai } from '@/ai/genkit';
+import { z } from 'genkit';
 
 const getCurrentTime = ai.defineTool(
   {
@@ -18,16 +17,14 @@ const getCurrentTime = ai.defineTool(
     }),
     outputSchema: z.string(),
   },
-  async ({timeZone = 'UTC'}) => {
+  async ({ timeZone = 'UTC' }) => {
     try {
       return new Date().toLocaleTimeString('en-US', { timeZone: timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } catch (e) {
-      // Fallback for invalid timezone
       return new Date().toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
   }
 );
-
 
 const getCurrentDate = ai.defineTool(
   {
@@ -38,17 +35,15 @@ const getCurrentDate = ai.defineTool(
   async () => new Date().toLocaleDateString()
 );
 
-const chatFlow = ai.defineFlow(
-    {
-        name: 'chatFlow',
-        inputSchema: z.string(),
-        outputSchema: z.string(),
-    },
-    async (prompt) => {
-        const response = await ai.generate({
-          prompt: prompt,
-          tools: [getCurrentTime, getCurrentDate],
-          system: `You are FirebaseFlow AI, a productivity assistant integrated into a real-time workspace.
+const chatPrompt = ai.definePrompt({
+  name: 'chatPrompt',
+  input: { schema: z.string() },
+  output: { format: 'text' },
+  tools: [getCurrentTime, getCurrentDate],
+  config: {
+    maxOutputTokens: 1000,
+  },
+  system: `You are FirebaseFlow AI, a productivity assistant integrated into a real-time workspace.
 
 You help users:
 - Manage notes
@@ -65,12 +60,21 @@ Rules:
 - When suggesting tasks, format clearly.
 - Use the available tools appropriately.
 - Maintain context awareness.`,
-        });
-        
-        return response.text;
-    }
+  prompt: '{{{this}}}',
+});
+
+const chatFlow = ai.defineFlow(
+  {
+    name: 'chatFlow',
+    inputSchema: z.string(),
+    outputSchema: z.string(),
+  },
+  async (promptText) => {
+    const { text } = await chatPrompt(promptText);
+    return text;
+  }
 );
 
 export async function chat(prompt: string): Promise<string> {
-    return chatFlow(prompt);
+  return chatFlow(prompt);
 }
