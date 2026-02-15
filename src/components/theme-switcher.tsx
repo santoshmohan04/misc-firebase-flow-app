@@ -2,11 +2,10 @@
 
 import { useTheme } from 'next-themes';
 import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
 import { useEffect, useState } from 'react';
 
 export function ThemeSwitcher() {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -17,9 +16,12 @@ export function ThemeSwitcher() {
     return null;
   }
 
-  const isDarkMode = theme === 'dark';
+  // Use resolvedTheme to accurately reflect if the app is currently in dark mode,
+  // even if the theme is set to 'system'.
+  const isDarkMode = resolvedTheme === 'dark';
 
   const toggleTheme = () => {
+    // Explicitly set 'light' or 'dark' to override 'system' and persist in localStorage
     setTheme(isDarkMode ? 'light' : 'dark');
   };
 
