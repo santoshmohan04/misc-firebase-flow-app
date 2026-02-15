@@ -19,7 +19,7 @@ The application uses a strict user-ownership model. All user-specific data is ne
 - **User**: Profile data (email, displayName, photoURL).
 - **Note**: General text storage with title and content.
 - **Todo**: Task management with completion status.
-- **Conversation**: Metadata for AI chat sessions.
+- **Conversation**: Metadata for AI chat sessions, including `contextSummary` for AI-generated memory.
 - **Message**: Individual chat entries (role: 'user' | 'bot').
 
 ### Key Paths
@@ -29,29 +29,37 @@ The application uses a strict user-ownership model. All user-specific data is ne
 - `/users/{userId}/conversations/{conversationId}`
 - `/users/{userId}/conversations/{conversationId}/messages/{messageId}`
 
-## 3. Core Features
+## 3. Core Features & AI Productivity Suite
 - **Authentication**: Email/Password sign-in and sign-up with non-blocking logic.
-- **Dashboard**: Modular, drag-and-drop interface (`dnd-kit`) with persistent layout (localStorage).
-- **AI Assistant**: Real-time streaming chat with tool use (time/date retrieval).
-- **Profile Management**: Support for display name updates and profile photo uploads (stored in Firebase Storage).
-- **Data Inspection**: A "Raw App Data" view for real-time Firestore JSON debugging.
-- **Theming**: System-aware light/dark mode support via `next-themes`.
+- **Dashboard**: Modular interface with persistent layout and real-time widgets.
+- **AI Assistant**: Real-time streaming chat with tool use (time/date retrieval) and context awareness.
+- **Note Intelligence**:
+    - **Summarization**: High-level summaries of note content.
+    - **Professional Rewrite**: Tone and structure improvement for business clarity.
+    - **Checklist Generation**: Conversion of prose into actionable checklists.
+- **Task Optimization**:
+    - **Task Extraction**: AI-driven identification of actionable items from notes.
+    - **Urgency Analysis**: Automated priority determination with reasoning.
+    - **Due Date Suggestion**: Context-aware deadline suggestions.
+- **Global AI Search**: Natural language query parsing into structured Firestore filters.
+- **Contextual Memory**: Conversation summarization that persists user intent and key decisions.
+- **Profile Management**: Support for display name updates and profile photo uploads (Firebase Storage).
 
 ## 4. UX & Design Principles
 - **Responsiveness**: Mobile-first design with a collapsible sidebar and responsive tables.
-- **Feedback**: Consistent use of Toasts for error handling and UI notifications.
-- **Performance**: Use of non-blocking Firebase writes (`setDoc`, `addDoc`) for optimistic UI responsiveness.
-- **Accessibility**: ARIA-compliant components (Shadcn UI) and keyboard-navigable dashboard widgets.
+- **Feedback**: Consistent use of Toasts for error handling and AI processing notifications.
+- **Performance**: Use of non-blocking Firebase writes (`setDoc`, `addDoc`) and optimized Genkit flows.
+- **Accessibility**: ARIA-compliant components and keyboard-navigable dashboard widgets.
 
 ## 5. Development Utilities
 - **Firebase Hooks**: Custom hooks (`useCollection`, `useDoc`) for boilerplate-free real-time data.
 - **Memoization**: `useMemoFirebase` for stable Firestore references to prevent infinite render loops.
-- **Error Handling**: Centralized `errorEmitter` and `FirebaseErrorListener` for surfacing Security Rules issues during development.
-- **Mocking**: Established Jest patterns for mocking Firebase Auth and Firestore in unit tests.
+- **Error Handling**: Centralized `errorEmitter` for surfacing Security Rules issues.
+- **AI Flows**: Isolated, server-side Genkit flows with strictly typed input/output schemas.
 
 ## 6. Project Directory Structure
 - `src/app`: Next.js pages and layouts.
 - `src/components`: UI components (Shadcn + custom).
 - `src/firebase`: Firebase configuration, hooks, and service wrappers.
-- `src/ai`: Genkit flows, prompts, and tool definitions.
+- `src/ai/flows`: Specialized AI agents (Summarize, Extract, Rewrite, etc.).
 - `docs`: Backend blueprints and architectural documentation.
