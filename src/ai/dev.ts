@@ -8,3 +8,4 @@ import './flows/analyze-task-urgency-flow';
 import './flows/suggest-due-date-flow';
 import './flows/summarize-conversation-flow';
 import './flows/parse-search-query-flow';
+import './flows/command-interpreter-flow';
