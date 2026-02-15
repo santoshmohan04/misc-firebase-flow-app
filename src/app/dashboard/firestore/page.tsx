@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PlusCircle, MoreHorizontal, Edit, Trash } from "lucide-react";
+import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -26,7 +26,6 @@ import {
   SheetTitle,
   SheetTrigger,
   SheetFooter,
-  SheetClose,
 } from "@/components/ui/sheet";
 import {
   AlertDialog,
@@ -40,6 +39,14 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -51,6 +58,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCollection, useFirestore, useUser, useMemoFirebase } from "@/firebase";
 import { collection, serverTimestamp, doc } from "firebase/firestore";
 import { addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking } from "@/firebase/non-blocking-updates";
+import { summarizeNote } from "@/ai/flows/summarize-note-flow";
+import { useToast } from "@/hooks/use-toast";
 
 type Note = {
   id: string;
@@ -65,6 +74,7 @@ type Note = {
 export default function FirestorePage() {
   const { user } = useUser();
   const firestore = useFirestore();
+  const { toast } = useToast();
   const notesCollectionRef = useMemoFirebase(
     () => (user ? collection(firestore, "users", user.uid, "notes") : null),
     [user, firestore]
@@ -74,6 +84,11 @@ export default function FirestorePage() {
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [noteForm, setNoteForm] = useState({ title: "", content: "" });
+
+  const [isSummaryDialogOpen, setIsSummaryDialogOpen] = useState(false);
+  const [summary, setSummary] = useState("");
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [summarizedNoteTitle, setSummarizedNoteTitle] = useState("");
 
 
   const handleAddNoteClick = () => {
@@ -98,14 +113,12 @@ export default function FirestorePage() {
     if (!notesCollectionRef || !noteForm.title || !noteForm.content) return;
 
     if (editingNote) {
-      // Update existing note
       const noteDocRef = doc(notesCollectionRef, editingNote.id);
       updateDocumentNonBlocking(noteDocRef, {
         title: noteForm.title,
         content: noteForm.content,
       });
     } else {
-      // Add new note
       const newNote = {
         title: noteForm.title,
         content: noteForm.content,
@@ -117,6 +130,24 @@ export default function FirestorePage() {
     setIsSheetOpen(false);
     setEditingNote(null);
     setNoteForm({ title: "", content: "" });
+  };
+
+  const handleSummarizeNote = async (note: Note) => {
+    setIsSummarizing(true);
+    setSummarizedNoteTitle(note.title);
+    try {
+      const result = await summarizeNote({ title: note.title, content: note.content });
+      setSummary(result.summary);
+      setIsSummaryDialogOpen(true);
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Summarization Failed",
+        description: error.message || "Failed to generate AI summary.",
+      });
+    } finally {
+      setIsSummarizing(false);
+    }
   };
 
 
@@ -185,7 +216,7 @@ export default function FirestorePage() {
         <CardHeader>
           <CardTitle>Notes Collection</CardTitle>
           <CardDescription>
-            A list of notes stored in your database.
+            A list of notes stored in your database. Use AI to summarize them.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -213,19 +244,23 @@ export default function FirestorePage() {
                 {notes.map((note) => (
                   <TableRow key={note.id}>
                     <TableCell className="font-medium">{note.title}</TableCell>
-                    <TableCell>{note.content}</TableCell>
+                    <TableCell className="max-w-[200px] truncate">{note.content}</TableCell>
                     <TableCell className="hidden md:table-cell">
                       {formatDate(note.createdAt)}
                     </TableCell>
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost">
-                            <MoreHorizontal className="h-4 w-4" />
+                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing}>
+                            {isSummarizing && summarizedNoteTitle === note.title ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
                             <span className="sr-only">Toggle menu</span>
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => handleSummarizeNote(note)}>
+                            <Sparkles className="mr-2 h-4 w-4 text-primary" />
+                            Summarize AI
+                          </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleEditNoteClick(note)}>
                             <Edit className="mr-2 h-4 w-4" />
                             Edit
@@ -265,6 +300,28 @@ export default function FirestorePage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={isSummaryDialogOpen} onOpenChange={setIsSummaryDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-primary" />
+              Note Summary: {summarizedNoteTitle}
+            </DialogTitle>
+            <DialogDescription>
+              AI-generated summary of your note content.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm leading-relaxed whitespace-pre-wrap italic">
+              &quot;{summary}&quot;
+            </p>
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setIsSummaryDialogOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
