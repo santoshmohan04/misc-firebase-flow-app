@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2, Copy, DatabaseZap, ListTodo, CheckCircle2 } from "lucide-react";
+import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2, Copy, DatabaseZap, ListTodo, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -62,6 +62,7 @@ import { collection, serverTimestamp, doc } from "firebase/firestore";
 import { addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { summarizeNote } from "@/ai/flows/summarize-note-flow";
 import { extractTasks, type ExtractTasksOutput } from "@/ai/flows/extract-tasks-flow";
+import { rewriteNote } from "@/ai/flows/rewrite-note-flow";
 import { useToast } from "@/hooks/use-toast";
 
 type Note = {
@@ -101,6 +102,11 @@ export default function FirestorePage() {
   const [extractedTasksData, setExtractedTasksData] = useState<ExtractTasksOutput | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [activeNoteTitle, setActiveNoteTitle] = useState("");
+
+  const [isRewriteDialogOpen, setIsRewriteDialogOpen] = useState(false);
+  const [rewrittenText, setRewrittenText] = useState("");
+  const [isRewriting, setIsRewriting] = useState(false);
+  const [rewritingNoteTitle, setRewritingNoteTitle] = useState("");
 
 
   const handleAddNoteClick = () => {
@@ -180,6 +186,24 @@ export default function FirestorePage() {
     }
   };
 
+  const handleRewriteNoteAction = async (note: Note) => {
+    setIsRewriting(true);
+    setRewritingNoteTitle(note.title);
+    try {
+      const result = await rewriteNote({ title: note.title, content: note.content });
+      setRewrittenText(result.rewrittenContent);
+      setIsRewriteDialogOpen(true);
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Rewrite Failed",
+        description: error.message || "Failed to generate professional rewrite.",
+      });
+    } finally {
+      setIsRewriting(false);
+    }
+  };
+
   const handleAddExtractedTodo = (task: any) => {
     if (!todosCollectionRef) return;
     
@@ -199,11 +223,11 @@ export default function FirestorePage() {
     });
   };
 
-  const handleCopySummary = () => {
-    navigator.clipboard.writeText(summary);
+  const handleCopyText = (text: string) => {
+    navigator.clipboard.writeText(text);
     toast({
       title: "Copied!",
-      description: "Summary copied to clipboard.",
+      description: "Text copied to clipboard.",
     });
   };
 
@@ -314,7 +338,7 @@ export default function FirestorePage() {
         <CardHeader>
           <CardTitle>Notes Collection</CardTitle>
           <CardDescription>
-            A list of notes stored in your database. Use AI to summarize or extract tasks.
+            A list of notes stored in your database. Use AI to summarize, extract tasks, or rewrite professionally.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -349,8 +373,12 @@ export default function FirestorePage() {
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing || isExtracting}>
-                            {(isSummarizing && summarizedNoteTitle === note.title) || (isExtracting && activeNoteTitle === note.title) ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing || isExtracting || isRewriting}>
+                            {(isSummarizing && summarizedNoteTitle === note.title) || 
+                             (isExtracting && activeNoteTitle === note.title) || 
+                             (isRewriting && rewritingNoteTitle === note.title) ? 
+                             <Loader2 className="h-4 w-4 animate-spin" /> : 
+                             <MoreHorizontal className="h-4 w-4" />}
                             <span className="sr-only">Toggle menu</span>
                           </Button>
                         </DropdownMenuTrigger>
@@ -362,6 +390,10 @@ export default function FirestorePage() {
                           <DropdownMenuItem onClick={() => handleExtractTasksAction(note)}>
                             <ListTodo className="mr-2 h-4 w-4 text-accent" />
                             Extract Tasks AI
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleRewriteNoteAction(note)}>
+                            <FileText className="mr-2 h-4 w-4 text-primary" />
+                            Rewrite Professional AI
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleEditNoteClick(note)}>
                             <Edit className="mr-2 h-4 w-4" />
@@ -420,7 +452,7 @@ export default function FirestorePage() {
             </p>
           </div>
           <DialogFooter className="flex-col sm:flex-row gap-2">
-            <Button variant="outline" onClick={handleCopySummary} className="gap-2">
+            <Button variant="outline" onClick={() => handleCopyText(summary)} className="gap-2">
               <Copy className="h-4 w-4" />
               Copy
             </Button>
@@ -476,6 +508,34 @@ export default function FirestorePage() {
           </ScrollArea>
           <DialogFooter>
             <Button onClick={() => setIsTasksDialogOpen(false)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isRewriteDialogOpen} onOpenChange={setIsRewriteDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-primary" />
+              Professional Rewrite: {rewritingNoteTitle}
+            </DialogTitle>
+            <DialogDescription>
+              AI has improved the clarity and tone of your note.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+             <ScrollArea className="max-h-[50vh] rounded-md border bg-muted p-4">
+                <div className="text-sm leading-relaxed whitespace-pre-wrap">
+                  {rewrittenText}
+                </div>
+             </ScrollArea>
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button variant="outline" onClick={() => handleCopyText(rewrittenText)} className="gap-2">
+              <Copy className="h-4 w-4" />
+              Copy Rewritten Text
+            </Button>
+            <Button onClick={() => setIsRewriteDialogOpen(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
