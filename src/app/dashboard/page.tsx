@@ -13,7 +13,14 @@ import {
   Flame,
   Trophy,
   TrendingUp,
-  Brain
+  Brain,
+  CloudSun,
+  MapPin,
+  Search,
+  Loader2,
+  Wind,
+  Droplets,
+  Thermometer
 } from "lucide-react";
 import {
   DndContext,
@@ -41,15 +48,18 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Todos } from "@/components/dashboard/todos";
 import { useUser, useFirestore, useDoc, useMemoFirebase } from "@/firebase";
 import { doc } from "firebase/firestore";
-import { format, differenceInDays } from "date-fns";
+import { format, subDays } from "date-fns";
 
-type CardId = 'metrics' | 'time' | 'date' | 'todos' | 'features';
+type CardId = 'metrics' | 'time' | 'date' | 'todos' | 'features' | 'weather';
 
 const initialCardConfig: { id: CardId; component: React.FC; className: string }[] = [
   { id: 'metrics', component: MetricsCard, className: 'lg:col-span-3' },
+  { id: 'weather', component: WeatherCard, className: 'lg:col-span-4' },
   { id: 'time', component: TimeCard, className: 'lg:col-span-2' },
   { id: 'date', component: DateCard, className: 'lg:col-span-2' },
   { id: 'todos', component: Todos, className: 'lg:col-span-4' },
@@ -143,6 +153,144 @@ function MetricsCard() {
               <TrendingUp className="h-3 w-3" />
               <span>You're in the top 5% of users today!</span>
             </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function WeatherCard() {
+  const [weather, setWeather] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [citySearch, setCitySearch] = useState("");
+  const [locationName, setLocationName] = useState("Your Location");
+
+  const fetchWeather = async (lat: number, lon: number, name?: string) => {
+    setLoading(true);
+    try {
+      // Fetch both current weather and last 5 days (using past_days param)
+      const res = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,weathercode&past_days=5&timezone=auto`
+      );
+      const data = await res.json();
+      setWeather(data);
+      if (name) setLocationName(name);
+    } catch (error) {
+      console.error("Failed to fetch weather", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const detectLocation = () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          fetchWeather(position.coords.latitude, position.coords.longitude, "Local Weather");
+        },
+        () => setLocationName("Geolocation denied")
+      );
+    }
+  };
+
+  const handleSearch = async () => {
+    if (!citySearch.trim()) return;
+    setLoading(true);
+    try {
+      const geoRes = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(citySearch)}&count=1&language=en&format=json`
+      );
+      const geoData = await geoRes.json();
+      if (geoData.results && geoData.results.length > 0) {
+        const { latitude, longitude, name, country } = geoData.results[0];
+        fetchWeather(latitude, longitude, `${name}, ${country}`);
+      }
+    } catch (error) {
+      console.error("Geocoding failed", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    detectLocation();
+  }, []);
+
+  const getWeatherIcon = (code: number) => {
+    // Basic WMO Weather interpretation
+    if (code <= 3) return <CloudSun className="h-8 w-8 text-yellow-500" />;
+    if (code <= 48) return <CloudSun className="h-8 w-8 text-gray-400" />;
+    return <CloudSun className="h-8 w-8 text-blue-400" />;
+  };
+
+  return (
+    <Card className="h-full overflow-hidden">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <CloudSun className="h-4 w-4 text-primary" />
+            Weather Insights
+          </CardTitle>
+          <div className="flex items-center gap-2">
+            <Input 
+              placeholder="Search city..." 
+              value={citySearch}
+              onChange={(e) => setCitySearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+              className="h-7 text-xs w-32"
+            />
+            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={handleSearch}>
+              <Search className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+        <CardDescription className="flex items-center gap-1">
+          <MapPin className="h-3 w-3" /> {locationName}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="flex h-32 items-center justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        ) : weather ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                {getWeatherIcon(weather.current_weather.weathercode)}
+                <div>
+                  <div className="text-3xl font-bold">{Math.round(weather.current_weather.temperature)}°C</div>
+                  <div className="text-xs text-muted-foreground">Current Condition</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                <div className="flex items-center gap-1 text-muted-foreground">
+                  <Wind className="h-3 w-3" /> {weather.current_weather.windspeed} km/h
+                </div>
+                <div className="flex items-center gap-1 text-muted-foreground">
+                  <Droplets className="h-3 w-3" /> {weather.current_weather.winddirection}°
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider">Last 5 Days Trends</p>
+              <div className="flex justify-between gap-2 overflow-x-auto pb-1">
+                {weather.daily.time.slice(0, 5).map((time: string, i: number) => (
+                  <div key={time} className="flex flex-col items-center gap-1 rounded-md bg-muted/50 p-2 min-w-[60px]">
+                    <span className="text-[10px] text-muted-foreground">{format(new Date(time), 'EEE')}</span>
+                    {getWeatherIcon(weather.daily.weathercode[i])}
+                    <span className="text-xs font-bold">{Math.round(weather.daily.temperature_2m_max[i])}°</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex h-32 flex-col items-center justify-center text-center">
+            <MapPin className="h-8 w-8 text-muted-foreground/30 mb-2" />
+            <p className="text-sm text-muted-foreground">Enable location or search for a city.</p>
           </div>
         )}
       </CardContent>
