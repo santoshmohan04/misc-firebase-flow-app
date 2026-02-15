@@ -2,8 +2,8 @@
 "use client";
 
 import React, { useState, useMemo } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, serverTimestamp, doc } from 'firebase/firestore';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { collection, serverTimestamp, doc, setDoc, increment } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,18 +18,18 @@ import {
   CheckSquare, 
   Sparkles, 
   Loader2, 
-  Calendar as CalendarIcon, 
   Pin, 
   PinOff,
   ChevronDown,
   ChevronUp,
-  ListTree
+  RefreshCw,
 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
     Tooltip,
@@ -37,11 +37,9 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { analyzeTaskUrgency } from '@/ai/flows/analyze-task-urgency-flow';
-import { suggestDueDate } from '@/ai/flows/suggest-due-date-flow';
 import { useToast } from '@/hooks/use-toast';
-import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
 
 type Subtask = {
   id: string;
@@ -55,6 +53,8 @@ type Todo = {
   completed: boolean;
   isPinned?: boolean;
   isDeleted?: boolean;
+  isRecurring?: boolean;
+  recurrencePattern?: 'daily' | 'weekly' | 'monthly';
   subtasks?: Subtask[];
   createdAt: {
     seconds: number;
@@ -68,8 +68,6 @@ export function Todos() {
   const { toast } = useToast();
   const [newTask, setNewTask] = useState('');
   const [isAdding, setIsAdding] = useState(false);
-  const [analyzingTodoId, setAnalyzingTodoId] = useState<string | null>(null);
-  const [suggestingDateId, setSuggestingDateId] = useState<string | null>(null);
   const [expandedTodoIds, setExpandedTodoIds] = useState<Set<string>>(new Set());
   const [newSubtaskLabel, setNewSubtaskLabel] = useState<Record<string, string>>({});
 
@@ -78,6 +76,11 @@ export function Todos() {
     [user, firestore]
   );
   
+  const metricsDocRef = useMemoFirebase(
+    () => (user ? doc(firestore, 'users', user.uid, 'metrics', 'stats') : null),
+    [user, firestore]
+  );
+
   const { data: rawTodos, isLoading } = useCollection<Todo>(todosCollectionRef);
 
   const todos = useMemo(() => {
@@ -92,6 +95,19 @@ export function Todos() {
       });
   }, [rawTodos]);
 
+  const updateMetricsOnTaskCompletion = async (isCompleting: boolean) => {
+    if (!metricsDocRef) return;
+    
+    const today = format(new Date(), 'yyyy-MM-dd');
+    
+    // We use setDoc with merge to ensure the document exists
+    await setDoc(metricsDocRef, {
+      score: increment(isCompleting ? 10 : -10),
+      totalTasksCompleted: increment(isCompleting ? 1 : 0),
+      lastActivityDate: today,
+    }, { merge: true });
+  };
+
   const handleAddTodo = () => {
     if (!todosCollectionRef || !newTask.trim()) return;
 
@@ -100,6 +116,7 @@ export function Todos() {
       completed: false,
       isPinned: false,
       isDeleted: false,
+      isRecurring: false,
       subtasks: [],
       createdAt: serverTimestamp(),
     };
@@ -110,14 +127,39 @@ export function Todos() {
 
   const handleToggleTodo = (todo: Todo) => {
     if (!todosCollectionRef) return;
+    const isNowCompleted = !todo.completed;
     const todoDocRef = doc(todosCollectionRef, todo.id);
-    updateDocumentNonBlocking(todoDocRef, { completed: !todo.completed });
+    
+    updateDocumentNonBlocking(todoDocRef, { completed: isNowCompleted });
+    
+    // Track productivity points
+    updateMetricsOnTaskCompletion(isNowCompleted);
+    
+    if (isNowCompleted) {
+      toast({
+        title: "Goal Reached!",
+        description: "+10 Productivity Points earned.",
+      });
+    }
   };
 
   const handleTogglePin = (todo: Todo) => {
     if (!todosCollectionRef) return;
     const todoDocRef = doc(todosCollectionRef, todo.id);
     updateDocumentNonBlocking(todoDocRef, { isPinned: !todo.isPinned });
+  };
+
+  const handleToggleRecurring = (todo: Todo, pattern: 'daily' | 'weekly' | 'monthly' | null) => {
+    if (!todosCollectionRef) return;
+    const todoDocRef = doc(todosCollectionRef, todo.id);
+    updateDocumentNonBlocking(todoDocRef, { 
+      isRecurring: !!pattern,
+      recurrencePattern: pattern
+    });
+    toast({
+      title: pattern ? "Recurring Set" : "Recurrence Removed",
+      description: pattern ? `This task will now repeat ${pattern}.` : "Task is now a one-off.",
+    });
   };
 
   const handleSoftDelete = (todo: Todo) => {
@@ -174,7 +216,7 @@ export function Todos() {
   };
 
   return (
-    <Card className="col-span-1 lg:col-span-4">
+    <Card className="col-span-1 lg:col-span-4 shadow-md">
       <CardHeader className="flex flex-row items-center justify-between">
         <div className="flex items-center gap-2">
             <CardTitle>My Focus Tasks</CardTitle>
@@ -231,7 +273,8 @@ export function Todos() {
                     return (
                         <div key={todo.id} className={cn(
                           "group flex flex-col gap-2 rounded-lg border p-3 transition-all hover:border-primary/50",
-                          todo.isPinned && "bg-primary/5 border-primary/30"
+                          todo.isPinned && "bg-primary/5 border-primary/30",
+                          todo.completed && "bg-muted/30"
                         )}>
                             <div className="flex items-center gap-3">
                                 <Checkbox 
@@ -240,15 +283,20 @@ export function Todos() {
                                     onCheckedChange={() => handleToggleTodo(todo)}
                                 />
                                 <div className="flex-1 flex flex-col">
-                                    <label 
-                                        htmlFor={`todo-${todo.id}`}
-                                        className={cn(
-                                          "text-sm font-medium cursor-pointer",
-                                          todo.completed && 'text-muted-foreground line-through'
-                                        )}
-                                    >
-                                        {todo.task}
-                                    </label>
+                                    <div className="flex items-center gap-2">
+                                      <label 
+                                          htmlFor={`todo-${todo.id}`}
+                                          className={cn(
+                                            "text-sm font-medium cursor-pointer",
+                                            todo.completed && 'text-muted-foreground line-through'
+                                          )}
+                                      >
+                                          {todo.task}
+                                      </label>
+                                      {todo.isRecurring && (
+                                        <RefreshCw className="h-3 w-3 text-primary animate-pulse" title={`Repeats ${todo.recurrencePattern}`} />
+                                      )}
+                                    </div>
                                     {hasSubtasks && (
                                       <div className="flex items-center gap-2 mt-1">
                                         <Progress value={progress} className="h-1.5 w-24" />
@@ -282,6 +330,13 @@ export function Todos() {
                                         </Button>
                                       </DropdownMenuTrigger>
                                       <DropdownMenuContent align="end">
+                                        <DropdownMenuItem onClick={() => handleToggleRecurring(todo, 'daily')}>
+                                          <RefreshCw className="mr-2 h-4 w-4" /> Repeat Daily
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => handleToggleRecurring(todo, 'weekly')}>
+                                          <RefreshCw className="mr-2 h-4 w-4" /> Repeat Weekly
+                                        </DropdownMenuItem>
+                                        <DropdownMenuSeparator />
                                         <DropdownMenuItem onClick={() => handleSoftDelete(todo)} className="text-destructive">
                                           <Trash className="mr-2 h-4 w-4" />
                                           Move to Trash

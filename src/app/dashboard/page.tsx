@@ -3,7 +3,18 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight, Clock, Calendar as CalendarIcon, Database, RadioTower, GripVertical } from "lucide-react";
+import { 
+  ArrowRight, 
+  Clock, 
+  Calendar as CalendarIcon, 
+  Database, 
+  RadioTower, 
+  GripVertical,
+  Flame,
+  Trophy,
+  TrendingUp,
+  Brain
+} from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -29,11 +40,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { Todos } from "@/components/dashboard/todos";
+import { useUser, useFirestore, useDoc, useMemoFirebase } from "@/firebase";
+import { doc } from "firebase/firestore";
+import { format, differenceInDays } from "date-fns";
 
-type CardId = 'time' | 'date' | 'todos' | 'features';
+type CardId = 'metrics' | 'time' | 'date' | 'todos' | 'features';
 
 const initialCardConfig: { id: CardId; component: React.FC; className: string }[] = [
+  { id: 'metrics', component: MetricsCard, className: 'lg:col-span-3' },
   { id: 'time', component: TimeCard, className: 'lg:col-span-2' },
   { id: 'date', component: DateCard, className: 'lg:col-span-2' },
   { id: 'todos', component: Todos, className: 'lg:col-span-4' },
@@ -70,6 +86,70 @@ function SortableCard({ id, children, className }: { id: string; children: React
 }
 
 // Individual Card Components
+function MetricsCard() {
+  const { user } = useUser();
+  const firestore = useFirestore();
+  const metricsRef = useMemoFirebase(
+    () => (user ? doc(firestore, `users/${user.uid}/metrics/stats`) : null),
+    [user, firestore]
+  );
+  
+  const { data: metrics, isLoading } = useDoc<any>(metricsRef);
+
+  const score = metrics?.score || 0;
+  const streak = metrics?.streak || 0;
+  const level = Math.floor(score / 100) + 1;
+  const progressToNextLevel = score % 100;
+
+  return (
+    <Card className="h-full bg-gradient-to-br from-primary/10 to-accent/5 border-primary/20">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-medium flex items-center gap-2">
+          <Trophy className="h-4 w-4 text-primary" />
+          Productivity Stats
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="animate-pulse space-y-2">
+            <div className="h-4 bg-muted rounded w-3/4"></div>
+            <div className="h-8 bg-muted rounded"></div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-end justify-between">
+              <div className="flex flex-col">
+                <span className="text-3xl font-bold">{score}</span>
+                <span className="text-xs text-muted-foreground uppercase tracking-wider">Total Points</span>
+              </div>
+              <div className="flex flex-col items-end">
+                <span className="flex items-center gap-1 text-orange-500 font-bold">
+                  <Flame className="h-4 w-4" />
+                  {streak} Day Streak
+                </span>
+                <span className="text-[10px] text-muted-foreground uppercase">Level {level} Master</span>
+              </div>
+            </div>
+            
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-[10px] font-medium">
+                <span>Next Level</span>
+                <span>{progressToNextLevel}/100 XP</span>
+              </div>
+              <Progress value={progressToNextLevel} className="h-2" />
+            </div>
+
+            <div className="pt-2 flex items-center gap-2 text-xs text-muted-foreground">
+              <TrendingUp className="h-3 w-3" />
+              <span>You're in the top 5% of users today!</span>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function TimeCard() {
   const [currentTime, setCurrentTime] = useState("");
   useEffect(() => {

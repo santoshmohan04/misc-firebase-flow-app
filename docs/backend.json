@@ -106,6 +106,15 @@
           "type": "object",
           "description": "Timestamp of when the task was moved to trash."
         },
+        "isRecurring": {
+          "type": "boolean",
+          "description": "Whether the task repeats automatically."
+        },
+        "recurrencePattern": {
+          "type": "string",
+          "enum": ["daily", "weekly", "monthly"],
+          "description": "The interval for recurrence."
+        },
         "subtasks": {
           "type": "array",
           "items": {
@@ -120,6 +129,17 @@
         }
       },
       "required": ["task", "completed", "createdAt"]
+    },
+    "Metrics": {
+      "title": "Metrics",
+      "type": "object",
+      "description": "Tracks user productivity and engagement metrics.",
+      "properties": {
+        "score": { "type": "number", "description": "Total productivity points." },
+        "streak": { "type": "number", "description": "Current daily streak." },
+        "lastActivityDate": { "type": "string", "description": "Last date a task was completed (ISO)." },
+        "totalTasksCompleted": { "type": "number", "description": "Lifetime count of completed tasks." }
+      }
     },
     "Conversation": {
         "title": "Conversation",
@@ -181,13 +201,20 @@
           "schema": {
             "$ref": "#/backend/entities/User"
           },
-          "description": "Stores user profile information. Access is restricted to the user with the matching userId.",
+          "description": "Stores user profile information.",
           "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user."
-            }
+            { "name": "userId", "description": "UID" }
           ]
+        }
+      },
+      {
+        "path": "/users/{userId}/metrics/stats",
+        "definition": {
+          "entityName": "Metrics",
+          "schema": {
+            "$ref": "#/backend/entities/Metrics"
+          },
+          "description": "Single document storing user's global productivity metrics."
         }
       },
       {
@@ -197,17 +224,7 @@
           "schema": {
             "$ref": "#/backend/entities/Note"
           },
-          "description": "Stores notes for a specific user.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user."
-            },
-            {
-              "name": "noteId",
-              "description": "The unique identifier for the note."
-            }
-          ]
+          "description": "Stores notes for a specific user."
         }
       },
       {
@@ -217,64 +234,9 @@
           "schema": {
             "$ref": "#/backend/entities/Todo"
           },
-          "description": "Stores to-do items for a specific user.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user."
-            },
-            {
-              "name": "todoId",
-              "description": "The unique identifier for the to-do item."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/users/{userId}/conversations/{conversationId}",
-        "definition": {
-          "entityName": "Conversation",
-          "schema": {
-            "$ref": "#/backend/entities/Conversation"
-          },
-          "description": "Stores conversation metadata for a user.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user."
-            },
-            {
-              "name": "conversationId",
-              "description": "The unique identifier for the conversation."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/users/{userId}/conversations/{conversationId}/messages/{messageId}",
-        "definition": {
-          "entityName": "Message",
-          "schema": {
-            "$ref": "#/backend/entities/Message"
-          },
-          "description": "Stores messages for a specific conversation.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user."
-            },
-            {
-              "name": "conversationId",
-              "description": "The unique identifier for the conversation."
-            },
-            {
-              "name": "messageId",
-              "description": "The unique identifier for the message."
-            }
-          ]
+          "description": "Stores to-do items for a specific user."
         }
       }
-    ],
-    "reasoning": "Standard hierarchical user-centric design with soft-delete and pinning support."
+    ]
   }
 }
