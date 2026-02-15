@@ -17,8 +17,8 @@ The application uses a strict user-ownership model. All user-specific data is ne
 
 ### Core Entities
 - **User**: Profile data (email, displayName, photoURL).
-- **Note**: General text storage with title and content.
-- **Todo**: Task management with completion status.
+- **Note**: General text storage with title, content, `isPinned`, and soft-delete flags.
+- **Todo**: Task management with completion status, `subtasks` (nested productivity), `isPinned`, and soft-delete flags.
 - **Conversation**: Metadata for AI chat sessions, including `contextSummary` for AI-generated memory.
 - **Message**: Individual chat entries (role: 'user' | 'bot').
 
@@ -31,18 +31,21 @@ The application uses a strict user-ownership model. All user-specific data is ne
 
 ## 3. Core Features & AI Productivity Suite
 - **Authentication**: Email/Password sign-in and sign-up with non-blocking logic.
-- **Dashboard**: Modular interface with persistent layout and real-time widgets.
+- **Dashboard**: Modular interface with persistent layout, real-time widgets, and drag-and-drop customization.
 - **AI Assistant**: Real-time streaming chat with tool use (time/date retrieval) and context awareness.
+- **Trash Bin**: Soft-delete system for notes and tasks with restoration and permanent deletion capabilities.
+- **Pinning System**: Global support for pinning critical notes or tasks to the top of lists.
 - **Note Intelligence**:
     - **Summarization**: High-level summaries of note content.
     - **Professional Rewrite**: Tone and structure improvement for business clarity.
     - **Checklist Generation**: Conversion of prose into actionable checklists.
 - **Task Optimization**:
+    - **Nested Tasks**: Support for subtasks with automatic progress tracking per parent task.
     - **Task Extraction**: AI-driven identification of actionable items from notes.
     - **Urgency Analysis**: Automated priority determination with reasoning.
     - **Due Date Suggestion**: Context-aware deadline suggestions.
-- **Global AI Search**: Natural language query parsing into structured Firestore filters.
-- **Contextual Memory**: Conversation summarization that persists user intent and key decisions.
+- **Global AI Search**: Natural language query parsing into structured Firestore filters across all entities.
+- **Contextual Memory**: Conversation summarization that persists user intent and key decisions in `contextSummary`.
 - **Profile Management**: Support for display name updates and profile photo uploads (Firebase Storage).
 
 ## 4. UX & Design Principles
