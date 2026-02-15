@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { PlusCircle, Trash, MoreHorizontal, Info, CheckSquare, Sparkles, Loader2 } from 'lucide-react';
+import { PlusCircle, Trash, MoreHorizontal, Info, CheckSquare, Sparkles, Loader2, Calendar as CalendarIcon } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +22,9 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { analyzeTaskUrgency } from '@/ai/flows/analyze-task-urgency-flow';
+import { suggestDueDate } from '@/ai/flows/suggest-due-date-flow';
 import { useToast } from '@/hooks/use-toast';
+import { format } from 'date-fns';
 
 type Todo = {
   id: string;
@@ -41,6 +43,7 @@ export function Todos() {
   const [newTask, setNewTask] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [analyzingTodoId, setAnalyzingTodoId] = useState<string | null>(null);
+  const [suggestingDateId, setSuggestingDateId] = useState<string | null>(null);
 
   const todosCollectionRef = useMemoFirebase(
     () => (user ? collection(firestore, 'users', user.uid, 'todos') : null),
@@ -88,7 +91,7 @@ export function Todos() {
     try {
       const result = await analyzeTaskUrgency({
         todoTitle: todo.task,
-        todoDescription: "", // To-do entity currently only has a task string
+        todoDescription: "",
       });
 
       toast({
@@ -103,6 +106,32 @@ export function Todos() {
       });
     } finally {
       setAnalyzingTodoId(null);
+    }
+  };
+
+  const handleSuggestDueDate = async (todo: Todo) => {
+    setSuggestingDateId(todo.id);
+    try {
+      const result = await suggestDueDate({
+        todoTitle: todo.task,
+        todoDescription: "",
+        currentDate: new Date().toISOString(),
+      });
+
+      const formattedDate = format(new Date(result.dueSuggestion), 'PPPP');
+
+      toast({
+        title: `Suggested Due Date: ${formattedDate}`,
+        description: result.reason,
+      });
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Suggestion Failed",
+        description: "Could not suggest a due date at this time.",
+      });
+    } finally {
+      setSuggestingDateId(null);
     }
   };
 
@@ -200,10 +229,34 @@ export function Todos() {
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>
-                                <p>Analyze urgency with AI</p>
+                                <p>Analyze urgency</p>
                               </TooltipContent>
                             </Tooltip>
                           </TooltipProvider>
+
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 text-accent opacity-0 group-hover:opacity-100"
+                                  onClick={() => handleSuggestDueDate(todo)}
+                                  disabled={suggestingDateId === todo.id}
+                                >
+                                  {suggestingDateId === todo.id ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <CalendarIcon className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                <p>Suggest due date</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+
                           <Button
                               variant="ghost"
                               size="icon"
