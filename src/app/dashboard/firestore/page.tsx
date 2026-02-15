@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2, Copy, DatabaseZap, ListTodo, FileText } from "lucide-react";
+import { PlusCircle, MoreHorizontal, Edit, Trash, Sparkles, Loader2, Copy, DatabaseZap, ListTodo, FileText, CheckSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -63,6 +63,7 @@ import { addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlo
 import { summarizeNote } from "@/ai/flows/summarize-note-flow";
 import { extractTasks, type ExtractTasksOutput } from "@/ai/flows/extract-tasks-flow";
 import { rewriteNote } from "@/ai/flows/rewrite-note-flow";
+import { noteToChecklist, type NoteToChecklistOutput } from "@/ai/flows/note-to-checklist-flow";
 import { useToast } from "@/hooks/use-toast";
 
 type Note = {
@@ -107,6 +108,11 @@ export default function FirestorePage() {
   const [rewrittenText, setRewrittenText] = useState("");
   const [isRewriting, setIsRewriting] = useState(false);
   const [rewritingNoteTitle, setRewritingNoteTitle] = useState("");
+
+  const [isChecklistDialogOpen, setIsChecklistDialogOpen] = useState(false);
+  const [checklistData, setChecklistData] = useState<NoteToChecklistOutput | null>(null);
+  const [isConvertingChecklist, setIsConvertingChecklist] = useState(false);
+  const [checklistNoteTitle, setChecklistNoteTitle] = useState("");
 
 
   const handleAddNoteClick = () => {
@@ -202,6 +208,53 @@ export default function FirestorePage() {
     } finally {
       setIsRewriting(false);
     }
+  };
+
+  const handleConvertToChecklistAction = async (note: Note) => {
+    setIsConvertingChecklist(true);
+    setChecklistNoteTitle(note.title);
+    try {
+      const result = await noteToChecklist({ title: note.title, content: note.content });
+      setChecklistData(result);
+      setIsChecklistDialogOpen(true);
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Checklist Conversion Failed",
+        description: error.message || "Failed to convert note to checklist.",
+      });
+    } finally {
+      setIsConvertingChecklist(false);
+    }
+  };
+
+  const handleAddChecklistItemToTodos = (label: string) => {
+    if (!todosCollectionRef) return;
+    addDocumentNonBlocking(todosCollectionRef, {
+      task: label,
+      completed: false,
+      createdAt: serverTimestamp(),
+    });
+    toast({
+      title: "Task Added",
+      description: `"${label}" has been added to your to-do list.`,
+    });
+  };
+
+  const handleAddAllToChecklist = () => {
+    if (!todosCollectionRef || !checklistData) return;
+    checklistData.items.forEach(item => {
+      addDocumentNonBlocking(todosCollectionRef, {
+        task: item.label,
+        completed: false,
+        createdAt: serverTimestamp(),
+      });
+    });
+    setIsChecklistDialogOpen(false);
+    toast({
+      title: "All Tasks Added",
+      description: `All items from "${checklistData.title}" have been added to your to-do list.`,
+    });
   };
 
   const handleAddExtractedTodo = (task: any) => {
@@ -373,10 +426,11 @@ export default function FirestorePage() {
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing || isExtracting || isRewriting}>
+                          <Button aria-haspopup="true" size="icon" variant="ghost" disabled={isSummarizing || isExtracting || isRewriting || isConvertingChecklist}>
                             {(isSummarizing && summarizedNoteTitle === note.title) || 
                              (isExtracting && activeNoteTitle === note.title) || 
-                             (isRewriting && rewritingNoteTitle === note.title) ? 
+                             (isRewriting && rewritingNoteTitle === note.title) ||
+                             (isConvertingChecklist && checklistNoteTitle === note.title) ? 
                              <Loader2 className="h-4 w-4 animate-spin" /> : 
                              <MoreHorizontal className="h-4 w-4" />}
                             <span className="sr-only">Toggle menu</span>
@@ -390,6 +444,10 @@ export default function FirestorePage() {
                           <DropdownMenuItem onClick={() => handleExtractTasksAction(note)}>
                             <ListTodo className="mr-2 h-4 w-4 text-accent" />
                             Extract Tasks AI
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleConvertToChecklistAction(note)}>
+                            <CheckSquare className="mr-2 h-4 w-4 text-primary" />
+                            Convert to Checklist AI
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleRewriteNoteAction(note)}>
                             <FileText className="mr-2 h-4 w-4 text-primary" />
@@ -536,6 +594,44 @@ export default function FirestorePage() {
               Copy Rewritten Text
             </Button>
             <Button onClick={() => setIsRewriteDialogOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isChecklistDialogOpen} onOpenChange={setIsChecklistDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckSquare className="h-5 w-5 text-primary" />
+              AI Checklist: {checklistData?.title || checklistNoteTitle}
+            </DialogTitle>
+            <DialogDescription>
+              The AI has converted your note into a structured checklist.
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="max-h-[50vh] py-4">
+            <div className="space-y-2 pr-4">
+              {checklistData?.items.map((item, idx) => (
+                <div key={idx} className="flex items-center justify-between p-3 rounded-md border bg-muted/30 group hover:bg-muted/50 transition-colors">
+                  <span className="text-sm font-medium">{item.label}</span>
+                  <Button 
+                    size="sm" 
+                    variant="ghost" 
+                    className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={() => handleAddChecklistItemToTodos(item.label)}
+                  >
+                    <PlusCircle className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button variant="outline" className="gap-2" onClick={handleAddAllToChecklist}>
+              <CheckSquare className="h-4 w-4" />
+              Add All to To-dos
+            </Button>
+            <Button onClick={() => setIsChecklistDialogOpen(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
