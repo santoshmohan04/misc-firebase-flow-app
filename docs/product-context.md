@@ -59,6 +59,7 @@ The application uses a strict user-ownership model. All user-specific data is ne
 - **Firebase Hooks**: Custom hooks (`useCollection`, `useDoc`) for boilerplate-free real-time data.
 - **Memoization**: `useMemoFirebase` for stable Firestore references to prevent infinite render loops.
 - **Error Handling**: Centralized `errorEmitter` for surfacing Security Rules issues.
+- **Non-Blocking Writes**: Wrapper functions `setDocumentNonBlocking` and `updateDocumentNonBlocking` that perform Firestore write operations inside `requestIdleCallback`. This ensures that data persistence operations do not block the main thread, leading to a smoother user experience, especially during rapid interactions.
 - **AI Flows**: Isolated, server-side Genkit flows with strictly typed input/output schemas.
 
 ## 6. Project Directory Structure
