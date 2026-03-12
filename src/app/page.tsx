@@ -146,7 +146,7 @@ export default function AuthenticationPage() {
                         <div className="flex items-center">
                           <FormLabel>Password</FormLabel>
                           <Link
-                            href="#"
+                            href="/forgot-password"
                             className="ml-auto inline-block text-sm underline"
                           >
                             Forgot your password?
