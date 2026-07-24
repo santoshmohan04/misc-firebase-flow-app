@@ -5,8 +5,8 @@ import { FirebaseClientProvider } from '@/firebase';
 import { ThemeProvider } from '@/components/theme-provider';
 
 export const metadata: Metadata = {
-  title: 'FirebaseFlow',
-  description: 'A Next.js app with Firebase-like features.',
+  title: 'MiscApps',
+  description: 'A Next.js misc apps.',
 };
 
 export default function RootLayout({

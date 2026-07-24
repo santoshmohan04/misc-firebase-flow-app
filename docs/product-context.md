@@ -1,4 +1,4 @@
-# FirebaseFlow: Product Development Context
+# Misc Apps: Product Development Context
 
 This document provides a comprehensive overview of the application's architecture, data structures, and feature set to guide product development and feature expansion.
 

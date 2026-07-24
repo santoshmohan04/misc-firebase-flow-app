@@ -1,8 +1,8 @@
 'use server';
 /**
- * @fileOverview Optimized chat bot flow for FirebaseFlow.
+ * @fileOverview Optimized chat bot flow for Misc Apps.
  *
- * - chat - A function that handles the chat interaction using the FirebaseFlow AI persona.
+ * - chat - A function that handles the chat interaction using the Misc Apps AI persona.
  */
 
 import { ai } from '@/ai/genkit';
@@ -43,7 +43,7 @@ const chatPrompt = ai.definePrompt({
   config: {
     maxOutputTokens: 1000,
   },
-  system: `You are FirebaseFlow AI, a productivity assistant integrated into a real-time workspace.
+  system: `You are Misc Apps AI, a productivity assistant integrated into a real-time workspace.
 
 You help users:
 - Manage notes
