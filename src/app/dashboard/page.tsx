@@ -437,7 +437,7 @@ function FeaturesCard() {
     <Card className="h-full">
       <CardHeader>
         <CardTitle>Key Features</CardTitle>
-        <CardDescription>Explore the core features of FirebaseFlow.</CardDescription>
+        <CardDescription>Explore the core features of Misc Apps.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {features.map((feature) => (

@@ -1,8 +1,8 @@
 'use server';
 /**
- * @fileOverview Optimized chat bot flow for FirebaseFlow.
+ * @fileOverview Optimized chat bot flow for Misc Apps.
  *
- * - chat - A function that handles the chat interaction using the FirebaseFlow AI persona.
+ * - chat - A function that handles the chat interaction using the Misc Apps AI persona.
  */
 
 import { ai } from '@/ai/genkit';
@@ -43,7 +43,7 @@ const chatPrompt = ai.definePrompt({
   config: {
     maxOutputTokens: 1000,
   },
-  system: `You are FirebaseFlow AI, a productivity assistant integrated into a real-time workspace.
+  system: `You are Misc Apps AI, a productivity assistant integrated into a real-time workspace.
 
 You help users:
 - Manage notes
@@ -70,8 +70,16 @@ const chatFlow = ai.defineFlow(
     outputSchema: z.string(),
   },
   async (promptText) => {
-    const { text } = await chatPrompt(promptText);
-    return text;
+    try {
+      const { text } = await chatPrompt(promptText);
+      return text;
+    } catch (error: any) {
+      // Handle quota/billing errors gracefully to avoid crashing the app
+      if (error.message?.includes('429') || error.message?.includes('depleted') || error.message?.includes('quota')) {
+        return "SERVICE_ERROR: I'm sorry, but it seems my AI service credits have been depleted or I've reached a rate limit. Please check the AI Studio billing settings.";
+      }
+      throw error;
+    }
   }
 );
 

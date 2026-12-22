@@ -16,6 +16,7 @@ import {
   Binary,
   Search,
   Trash2,
+  CalendarDays,
 } from "lucide-react";
 import { useEffect } from "react";
 
@@ -76,6 +77,7 @@ export default function DashboardLayout({
 
   const navItems = [
     { href: "/dashboard", icon: Home, label: "Dashboard" },
+    { href: "/dashboard/timesheets", icon: CalendarDays, label: "Timesheets" },
     { href: "/dashboard/firestore", icon: Database, label: "Firestore" },
     { href: "/dashboard/realtime", icon: MessageSquare, label: "AI Chat" },
     { href: "/dashboard/search", icon: Search, label: "AI Search" },
@@ -125,7 +127,7 @@ export default function DashboardLayout({
           <div className="flex h-14 items-center border-b px-4 lg:h-[60px] lg:px-6">
             <Link href="/" className="flex items-center gap-2 font-semibold">
               <Flame className="h-6 w-6 text-primary" />
-              <span className="">FirebaseFlow</span>
+              <span className="">Misc Apps</span>
             </Link>
           </div>
           <div className="flex-1">
@@ -154,7 +156,7 @@ export default function DashboardLayout({
                       className="flex items-center gap-2 font-semibold"
                     >
                       <Flame className="h-6 w-6 text-primary" />
-                      <span className="">FirebaseFlow</span>
+                      <span className="">Misc Apps</span>
                     </Link>
                   </SheetTitle>
                   <SheetDescription>

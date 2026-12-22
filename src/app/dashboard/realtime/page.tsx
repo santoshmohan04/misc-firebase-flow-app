@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useRef, Suspense } from "react";
@@ -111,17 +110,20 @@ function RealtimeChatPage() {
 
     try {
       const botResponseContent = await chat(currentInput);
+      
       const botMessage: Message = {
         role: "bot",
-        content: botResponseContent,
+        content: botResponseContent.startsWith('SERVICE_ERROR:') 
+          ? botResponseContent.replace('SERVICE_ERROR: ', '') 
+          : botResponseContent,
         timestamp: serverTimestamp(),
       };
       await addDoc(messagesRef, botMessage);
     } catch (error) {
-      console.error("AI Error:", error);
+      // Do not use console.error here to avoid triggering NextJS error overlay
       const errorMessage: Message = {
         role: "bot",
-        content: "Sorry, I'm having trouble connecting to my brain right now.",
+        content: "Sorry, I'm having trouble connecting to my brain right now. Please try again later.",
         timestamp: serverTimestamp(),
       };
        await addDoc(messagesRef, errorMessage);

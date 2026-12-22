@@ -1,4 +1,4 @@
-# **App Name**: FirebaseFlow
+# **App Name**: Misc Apps
 
 ## Core Features:
 
