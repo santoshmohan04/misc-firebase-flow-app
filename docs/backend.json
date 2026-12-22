@@ -1,0 +1,256 @@
+
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user within the FirebaseFlow application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "User's email address.",
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "URL of the user's profile photo.",
+          "format": "uri"
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Indicates if the user's email address has been verified."
+        },
+        "creationTime": {
+          "type": "string",
+          "description": "Timestamp of when the user account was created.",
+          "format": "date-time"
+        },
+        "lastSignInTime": {
+          "type": "string",
+          "description": "Timestamp of the user's last sign-in.",
+          "format": "date-time"
+        },
+        "preferences": {
+          "type": "object",
+          "description": "User-specific application preferences.",
+          "properties": {
+            "pinnedLocation": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "lat": { "type": "number" },
+                "lon": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "email"
+      ]
+    },
+    "Note": {
+      "title": "Note",
+      "type": "object",
+      "description": "A note created by a user.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The title of the note."
+        },
+        "content": {
+          "type": "string",
+          "description": "The content of the note."
+        },
+        "createdAt": {
+          "type": "object",
+          "description": "Timestamp of when the note was created."
+        },
+        "isPinned": {
+          "type": "boolean",
+          "description": "Whether the note is pinned to the top."
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Whether the note is in the trash."
+        },
+        "deletedAt": {
+          "type": "object",
+          "description": "Timestamp of when the note was moved to trash."
+        }
+      },
+      "required": ["title", "content", "createdAt"]
+    },
+    "Todo": {
+      "title": "Todo",
+      "type": "object",
+      "description": "A to-do item created by a user.",
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "The content of the to-do item."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the to-do item is completed."
+        },
+        "createdAt": {
+          "type": "object",
+          "description": "Timestamp of when the to-do was created."
+        },
+        "isPinned": {
+          "type": "boolean",
+          "description": "Whether the task is pinned to the top."
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Whether the task is in the trash."
+        },
+        "deletedAt": {
+          "type": "object",
+          "description": "Timestamp of when the task was moved to trash."
+        },
+        "isRecurring": {
+          "type": "boolean",
+          "description": "Whether the task repeats automatically."
+        },
+        "recurrencePattern": {
+          "type": "string",
+          "enum": ["daily", "weekly", "monthly"],
+          "description": "The interval for recurrence."
+        },
+        "subtasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "label": { "type": "string" },
+              "completed": { "type": "boolean" }
+            },
+            "required": ["id", "label", "completed"]
+          }
+        }
+      },
+      "required": ["task", "completed", "createdAt"]
+    },
+    "Metrics": {
+      "title": "Metrics",
+      "type": "object",
+      "description": "Tracks user productivity and engagement metrics.",
+      "properties": {
+        "score": { "type": "number", "description": "Total productivity points." },
+        "streak": { "type": "number", "description": "Current daily streak." },
+        "lastActivityDate": { "type": "string", "description": "Last date a task was completed (ISO)." },
+        "totalTasksCompleted": { "type": "number", "description": "Lifetime count of completed tasks." }
+      }
+    },
+    "Conversation": {
+        "title": "Conversation",
+        "type": "object",
+        "description": "A chat conversation between a user and the AI bot.",
+        "properties": {
+            "title": {
+                "type": "string",
+                "description": "The title of the conversation."
+            },
+            "createdAt": {
+                "type": "object",
+                "description": "Timestamp of when the conversation was created."
+            },
+             "userId": {
+                "type": "string",
+                "description": "The ID of the user who owns the conversation."
+            },
+            "contextSummary": {
+                "type": "string",
+                "description": "An AI-generated summary of the conversation."
+            }
+        },
+        "required": ["title", "createdAt", "userId"]
+    },
+    "Message": {
+        "title": "Message",
+        "type": "object",
+        "description": "A single message within a chat conversation.",
+        "properties": {
+            "role": {
+                "type": "string",
+                "enum": ["user", "bot"],
+                "description": "The role of the message sender."
+            },
+            "content": {
+                "type": "string",
+                "description": "The content of the message."
+            },
+            "timestamp": {
+                "type": "object",
+                "description": "Timestamp of when the message was sent."
+            }
+        },
+        "required": ["role", "content", "timestamp"]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profile information.",
+          "params": [
+            { "name": "userId", "description": "UID" }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/metrics/stats",
+        "definition": {
+          "entityName": "Metrics",
+          "schema": {
+            "$ref": "#/backend/entities/Metrics"
+          },
+          "description": "Single document storing user's global productivity metrics."
+        }
+      },
+      {
+        "path": "/users/{userId}/notes/{noteId}",
+        "definition": {
+          "entityName": "Note",
+          "schema": {
+            "$ref": "#/backend/entities/Note"
+          },
+          "description": "Stores notes for a specific user."
+        }
+      },
+      {
+        "path": "/users/{userId}/todos/{todoId}",
+        "definition": {
+          "entityName": "Todo",
+          "schema": {
+            "$ref": "#/backend/entities/Todo"
+          },
+          "description": "Stores to-do items for a specific user."
+        }
+      }
+    ]
+  }
+}
